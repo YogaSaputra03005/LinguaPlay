@@ -17,7 +17,7 @@
     --lp-ink: #16263E;
     --lp-muted: #43546D;
     --lp-border: #D8D0BE;
-    --lp-coral: #D84A2A;
+    --lp-coral: #E4623F;
     --lp-emerald: #157A58;
     --lp-marigold: #E09F1F;
     color-scheme: light;
@@ -69,15 +69,15 @@ html {
 }
 
 .lp-sheet {
-    background-color: #FFFFFF;
-    border: 1.5px solid #DDD4C0;
-    box-shadow: 0 8px 22px rgba(22, 38, 62, 0.07), 0 2px 5px rgba(22, 38, 62, 0.04);
+    background-color: rgba(255, 255, 255, 0.96);
+    border: 1.5px solid #E2D9C5;
+    box-shadow: 0 12px 28px rgba(22, 38, 62, 0.09), 0 3px 8px rgba(22, 38, 62, 0.05);
 }
 
 .lp-tile {
     background-color: #FFFFFF;
-    border: 2px solid #D5CBB6;
-    box-shadow: 0 5px 12px rgba(22, 38, 62, 0.08), 0 2px 3px rgba(22, 38, 62, 0.05);
+    border: 2px solid #DDD4C0;
+    box-shadow: 0 5px 12px rgba(22, 38, 62, 0.08), 0 2px 4px rgba(22, 38, 62, 0.05);
     transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
         box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
         border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -87,7 +87,7 @@ html {
 .lp-tile:hover:not(:disabled) {
     transform: translateY(-2px);
     border-color: #16263E;
-    box-shadow: 0 9px 18px rgba(22, 38, 62, 0.11), 0 3px 6px rgba(22, 38, 62, 0.06);
+    box-shadow: 0 9px 18px rgba(22, 38, 62, 0.12), 0 3px 6px rgba(22, 38, 62, 0.06);
 }
 
 .lp-tile:active:not(:disabled) {
@@ -96,18 +96,18 @@ html {
 }
 
 .lp-btn-primary {
-    background-color: #D84A2A;
+    background-color: #E86441;
     color: #FFFFFF;
-    box-shadow: 0 6px 16px rgba(216, 74, 42, 0.24), 0 2px 4px rgba(22, 38, 62, 0.08);
+    box-shadow: 0 8px 18px rgba(232, 100, 65, 0.28), 0 2px 5px rgba(22, 38, 62, 0.09);
     transition: transform 170ms cubic-bezier(0.16, 1, 0.3, 1),
         background-color 170ms cubic-bezier(0.16, 1, 0.3, 1),
         box-shadow 170ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .lp-btn-primary:hover:not(:disabled) {
-    background-color: #C23E20;
+    background-color: #D4512F;
     transform: translateY(-1.5px);
-    box-shadow: 0 9px 20px rgba(216, 74, 42, 0.28), 0 3px 6px rgba(22, 38, 62, 0.10);
+    box-shadow: 0 11px 22px rgba(232, 100, 65, 0.32), 0 3px 7px rgba(22, 38, 62, 0.11);
 }
 
 .lp-btn-primary:active:not(:disabled) {
@@ -128,8 +128,32 @@ html {
 }
 
 .lp-notebook-grid {
-    background-image: radial-gradient(rgba(22, 38, 62, 0.09) 1.1px, transparent 1.1px);
+    background-image: radial-gradient(rgba(22, 38, 62, 0.075) 1.1px, transparent 1.1px);
     background-size: 22px 22px;
+}
+
+.lp-role-peach {
+    background-color: rgba(253, 238, 232, 0.96);
+    border: 2px solid #F2C4B5;
+    box-shadow: 0 10px 22px rgba(133, 66, 44, 0.10);
+}
+
+.lp-role-mint {
+    background-color: rgba(232, 247, 241, 0.96);
+    border: 2px solid #B2E1D1;
+    box-shadow: 0 10px 22px rgba(24, 112, 82, 0.10);
+}
+
+.lp-role-lavender {
+    background-color: rgba(238, 236, 253, 0.96);
+    border: 2px solid #CBC5F3;
+    box-shadow: 0 10px 22px rgba(68, 56, 145, 0.10);
+}
+
+.lp-role-butter {
+    background-color: rgba(254, 245, 220, 0.96);
+    border: 2px solid #F1D593;
+    box-shadow: 0 10px 22px rgba(140, 102, 24, 0.10);
 }
 
 @keyframes lpPopIn {
@@ -143,12 +167,45 @@ html {
     }
 }
 
+@keyframes lpMascotFloat {
+    0%, 100% {
+        transform: translateY(0px) rotate(0deg);
+    }
+    50% {
+        transform: translateY(-6px) rotate(-1.5deg);
+    }
+}
+
+@keyframes lpMascotCheer {
+    0%, 100% {
+        transform: translateY(0px) scale(1);
+    }
+    35% {
+        transform: translateY(-12px) scale(1.06) rotate(-3deg);
+    }
+    65% {
+        transform: translateY(-5px) scale(1.03) rotate(3deg);
+    }
+}
+
 .lp-pop {
     animation: lpPopIn 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.lp-mascot-float {
+    animation: lpMascotFloat 3.6s ease-in-out infinite;
+    filter: drop-shadow(0 10px 14px rgba(22, 38, 62, 0.18));
+}
+
+.lp-mascot-cheer {
+    animation: lpMascotCheer 680ms cubic-bezier(0.16, 1, 0.3, 1) 2;
+    filter: drop-shadow(0 12px 16px rgba(22, 38, 62, 0.22));
+}
+
 @media (prefers-reduced-motion: reduce) {
     .lp-pop,
+    .lp-mascot-float,
+    .lp-mascot-cheer,
     .lp-tile,
     .lp-btn-primary,
     .lp-btn-ink {

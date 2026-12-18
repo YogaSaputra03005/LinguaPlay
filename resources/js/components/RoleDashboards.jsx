@@ -29,16 +29,20 @@ export function DashboardHeader({ user, subtitle, roleLabel, onLogout, onUserUpd
 
     return (
         <>
-            <header className="sticky top-0 z-30 bg-[#FBF8F1]/95 border-b border-[#DDD4C0]">
-                <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <header className="sticky top-0 z-30 bg-white/95 border-b border-[#E2D9C5] shadow-xs">
+                <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                         <button
                             type="button"
                             onClick={() => setAccountOpen(true)}
                             title="Pengaturan profil & kata sandi"
-                            className="w-10 h-10 rounded-xl bg-[#16263E] text-white font-display font-bold text-lg grid place-items-center cursor-pointer"
+                            className="w-11 h-11 rounded-xl bg-[#FEF4DC] border-2 border-[#F1D593] p-0.5 overflow-hidden grid place-items-center cursor-pointer shrink-0"
                         >
-                            {(user?.name || 'L').slice(0, 1).toUpperCase()}
+                            <img
+                                src="/images/penguin-avatar.png"
+                                alt={user?.name || 'LinguaPlay'}
+                                className="w-full h-full object-contain"
+                            />
                         </button>
                         <div>
                             <div className="flex items-center gap-2 flex-wrap">

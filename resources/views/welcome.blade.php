@@ -9,7 +9,7 @@
 
         <title>{{ config('app.name', 'LinguaPlay') }} — Belajar Bahasa Inggris Interaktif</title>
 
-        <link rel="icon" type="image/svg+xml" href="/icon.svg">
+        <link rel="icon" type="image/png" href="/images/penguin-avatar.png">
         <link rel="manifest" href="/manifest.webmanifest">
 
         @fonts

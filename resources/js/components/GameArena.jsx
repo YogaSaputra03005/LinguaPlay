@@ -1,20 +1,28 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+    getMusicEnabled,
     getSlowSpeech,
     getSoundEnabled,
     isSpeechSupported,
     playChime,
+    playPenguinSound,
+    playPenguinVoice,
+    setMusicEnabled,
+    setMusicScene,
     setSlowSpeech,
     setSoundEnabled,
     speakEnglish,
+    speakPenguin,
 } from '../lib/speech';
 import { apiStoreSession } from '../lib/api';
+import ClassroomBackdrop from './ClassroomBackdrop';
 import {
     IconArrowLeft,
     IconBook,
     IconCheck,
     IconClose,
     IconFullscreen,
+    IconMusic,
     IconPlay,
     IconPuzzle,
     IconSpeaker,
@@ -23,6 +31,14 @@ import {
     IconVolumeOff,
     IllustrationPlate,
 } from './Icons';
+
+const SENTENCE_PILL_TONES = [
+    'bg-[#EE774D] text-white hover:bg-[#D85E34]',
+    'bg-[#56A3E6] text-white hover:bg-[#3F8DD1]',
+    'bg-[#38A57B] text-white hover:bg-[#2B8C66]',
+    'bg-[#E6A325] text-white hover:bg-[#CC8D17]',
+    'bg-[#5D66B8] text-white hover:bg-[#4952A3]',
+];
 
 function shuffleArray(items) {
     const arr = [...items];
@@ -48,6 +64,7 @@ export default function GameArena({
     onExit,
     onSessionRecorded = null,
     onNotify = null,
+    onAudioChange = null,
 }) {
     const [stage, setStage] = useState('browse');
     const [selectedMode, setSelectedMode] = useState('mixed');
@@ -58,6 +75,7 @@ export default function GameArena({
     const [playerModalOpen, setPlayerModalOpen] = useState(false);
 
     const [soundOn, setSoundOn] = useState(() => getSoundEnabled());
+    const [musicOn, setMusicOn] = useState(() => getMusicEnabled());
     const [slowMode, setSlowMode] = useState(() => getSlowSpeech());
 
     const [activeUnit, setActiveUnit] = useState(null);
@@ -120,10 +138,22 @@ export default function GameArena({
         }
     }, [stage, currentIndex, currentQuestion]);
 
+    useEffect(() => {
+        setMusicScene(stage === 'play' ? 'play' : 'classroom');
+    }, [stage]);
+
     const toggleSound = () => {
         const next = !soundOn;
         setSoundOn(next);
         setSoundEnabled(next);
+        onAudioChange?.();
+    };
+
+    const toggleMusic = () => {
+        const next = !musicOn;
+        setMusicOn(next);
+        setMusicEnabled(next);
+        onAudioChange?.();
     };
 
     const toggleSlow = () => {
@@ -174,12 +204,19 @@ export default function GameArena({
         const gained = isCorrect ? 100 + Math.min(streak * 20, 60) : 0;
 
         if (isCorrect) {
+            playPenguinSound('happy');
             playChime('correct');
+            setTimeout(() => {
+                speakEnglish(currentQuestion.english_text);
+            }, 220);
         } else {
             playChime('wrong');
+            playPenguinVoice('encourage', {
+                onEnded: () => {
+                    speakEnglish(currentQuestion.english_text);
+                },
+            });
         }
-
-        speakEnglish(currentQuestion.english_text);
 
         setStreak(nextStreak);
         setScorePoints((prev) => prev + gained);
@@ -246,6 +283,7 @@ export default function GameArena({
     };
 
     const finishRound = async (finalLog, finalPoints) => {
+        playPenguinSound('celebrate');
         playChime('win');
         setStage('result');
 
@@ -335,18 +373,29 @@ export default function GameArena({
 
     const studentsList = classroomContext?.students || [];
 
+    const mascotMessage = checkedState
+        ? checkedState.isCorrect
+            ? 'Awesome! Jawabanmu benar sekali!'
+            : 'Tidak apa-apa, ayo simak jawaban benarnya bersama!'
+        : currentQuestion?.game_type === 'vocab'
+          ? 'Ketuk tombol speaker untuk mendengar pengucapan tiap kata ya!'
+          : 'Susun kata Bahasa Inggris di bawah sesuai urutannya ya!';
+
     return (
-        <div className="min-h-screen bg-[#FBF8F1] lp-notebook-grid text-[#16263E] pb-14">
-            <header className="sticky top-0 z-30 bg-[#FBF8F1]/95 border-b border-[#DDD4C0]">
+        <div className="relative min-h-screen text-[#16263E] pb-14">
+            <ClassroomBackdrop variant="soft" />
+
+            <header className="sticky top-0 z-30 bg-white/95 border-b border-[#E2D9C5] shadow-xs">
                 <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                         <button
                             type="button"
                             onClick={() => {
-                                playChime('tap');
                                 if (stage === 'play' || stage === 'result') {
+                                    playChime('tap');
                                     setStage('browse');
                                 } else {
+                                    playPenguinVoice('bye');
                                     onExit();
                                 }
                             }}
@@ -356,8 +405,19 @@ export default function GameArena({
                             <span>{stage === 'browse' ? 'Keluar Arena' : 'Pilih Topik'}</span>
                         </button>
 
+                        <div className="hidden md:flex items-center gap-2">
+                            <img
+                                src="/images/penguin-avatar.png"
+                                alt=""
+                                className="w-8 h-8 rounded-lg bg-[#FEF4DC] border border-[#F1D593] p-0.5 object-contain"
+                            />
+                            <span className="font-display font-bold text-base text-[#16263E]">
+                                Lingua<span className="text-[#E86441]">Play</span>
+                            </span>
+                        </div>
+
                         {classroomContext?.classroom && (
-                            <div className="hidden sm:flex items-center gap-2 bg-[#EEF3EC] border border-[#C9D6C5] px-3 py-1.5 rounded-xl text-xs font-bold text-[#16263E]">
+                            <div className="hidden sm:flex items-center gap-2 bg-[#E6F7F1] border border-[#B2E1D1] px-3 py-1.5 rounded-xl text-xs font-bold text-[#16263E]">
                                 <span>{classroomContext.classroom.name}</span>
                                 <span className="text-[#43546D]">·</span>
                                 <span className="tabular-nums">Kode {classroomContext.classroom.class_code}</span>
@@ -383,11 +443,28 @@ export default function GameArena({
 
                         <button
                             type="button"
+                            onClick={toggleMusic}
+                            title={musicOn ? 'Matikan musik latar' : 'Putar musik belajar'}
+                            aria-label={musicOn ? 'Matikan musik' : 'Nyalakan musik'}
+                            className={`lp-tile px-3 py-2 rounded-xl inline-flex items-center gap-1.5 text-xs font-extrabold cursor-pointer ${
+                                musicOn ? 'text-[#157A58]' : 'text-[#43546D]'
+                            }`}
+                        >
+                            <IconMusic className="w-4 h-4" muted={!musicOn} />
+                            <span className="hidden sm:inline">{musicOn ? 'Musik' : 'Musik Mati'}</span>
+                        </button>
+
+                        <button
+                            type="button"
                             onClick={toggleSound}
                             aria-label={soundOn ? 'Matikan suara' : 'Nyalakan suara'}
                             className="lp-tile p-2 rounded-xl text-[#16263E] cursor-pointer"
                         >
-                            {soundOn ? <IconSpeaker className="w-5 h-5" /> : <IconVolumeOff className="w-5 h-5 text-[#D84A2A]" />}
+                            {soundOn ? (
+                                <IconSpeaker className="w-5 h-5" />
+                            ) : (
+                                <IconVolumeOff className="w-5 h-5 text-[#E86441]" />
+                            )}
                         </button>
 
                         <button
@@ -402,13 +479,13 @@ export default function GameArena({
                 </div>
             </header>
 
-            <main className="max-w-5xl mx-auto px-4 sm:px-6 pt-6">
+            <main className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 pt-6">
                 {classroomContext?.classroom && stage === 'browse' && (
                     <div className="lp-sheet rounded-2xl p-4 mb-6 flex flex-wrap items-center justify-between gap-3">
                         <div>
                             <p className="font-display text-lg font-bold text-[#16263E]">
                                 Bermain sebagai:{' '}
-                                <span className="text-[#D84A2A]">
+                                <span className="text-[#E86441]">
                                     {activePlayer ? activePlayer.name : 'Sesi Kelas (Bersama)'}
                                 </span>
                             </p>
@@ -433,13 +510,38 @@ export default function GameArena({
 
                 {stage === 'browse' && (
                     <div className="lp-pop">
-                        <div className="mb-6">
-                            <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#16263E] tracking-tight">
-                                Pilih Permainan & Topik Bahasa Inggris
-                            </h1>
-                            <p className="text-[#43546D] mt-1.5 text-base max-w-2xl">
-                                Pilih jenis latihan di bawah, lalu ketuk salah satu topik untuk mulai bermain dengan suara pengucapan Bahasa Inggris.
-                            </p>
+                        <div className="flex flex-col sm:flex-row items-center sm:items-end justify-between gap-4 mb-6">
+                            <div>
+                                <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#16263E] tracking-tight">
+                                    Pilih Permainan & Topik Bahasa Inggris
+                                </h1>
+                                <p className="text-[#3C4B62] font-semibold mt-1.5 text-base max-w-2xl">
+                                    Pilih jenis latihan di bawah, lalu ketuk salah satu topik untuk mulai bermain bersama
+                                    maskot Penguin LinguaPlay.
+                                </p>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    playPenguinVoice('invite', { force: true });
+                                }}
+                                className="flex items-center gap-3 bg-white/95 border-2 border-[#E2D9C5] rounded-2xl px-4 py-2.5 shadow-sm cursor-pointer shrink-0 hover:border-[#16263E] transition"
+                            >
+                                <img
+                                    src="/images/penguin-mascot.png"
+                                    alt="Maskot Penguin LinguaPlay"
+                                    className="w-14 h-auto lp-mascot-float"
+                                />
+                                <div className="text-left">
+                                    <span className="block font-display text-sm font-bold text-[#16263E]">
+                                        Siap Berpetualang?
+                                    </span>
+                                    <span className="block text-xs font-semibold text-[#43546D]">
+                                        Ketuk aku untuk mendengarkan sapaan!
+                                    </span>
+                                </div>
+                            </button>
                         </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mb-7">
@@ -449,18 +551,21 @@ export default function GameArena({
                                     title: 'Paket Lengkap',
                                     desc: 'Tebak Kosakata + Susun Kalimat dalam satu sesi',
                                     icon: <IconStar className="w-6 h-6 text-[#E09F1F]" filled />,
+                                    idleTone: 'bg-[#FEF8E6] border-[#F0D99B]',
                                 },
                                 {
                                     id: 'vocab',
                                     title: 'Tebak Kosakata',
                                     desc: 'Dengar & pilih kata Bahasa Inggris yang benar',
                                     icon: <IconBook className="w-6 h-6 text-[#157A58]" />,
+                                    idleTone: 'bg-[#E6F7F1] border-[#B2E1D1]',
                                 },
                                 {
                                     id: 'sentence',
                                     title: 'Susun Kalimat',
                                     desc: 'Rangkai kepingan kata menjadi kalimat utuh',
-                                    icon: <IconPuzzle className="w-6 h-6 text-[#D84A2A]" />,
+                                    icon: <IconPuzzle className="w-6 h-6 text-[#E86441]" />,
+                                    idleTone: 'bg-[#FDEEE8] border-[#F2C4B5]',
                                 },
                             ].map((m) => {
                                 const active = selectedMode === m.id;
@@ -475,12 +580,12 @@ export default function GameArena({
                                         className={`text-left p-4 rounded-2xl border-2 transition cursor-pointer flex items-start gap-3.5 ${
                                             active
                                                 ? 'bg-[#16263E] text-white border-[#16263E] shadow-md'
-                                                : 'bg-white text-[#16263E] border-[#DDD4C0] hover:border-[#16263E]'
+                                                : `${m.idleTone} text-[#16263E] hover:border-[#16263E]`
                                         }`}
                                     >
                                         <div
                                             className={`p-2.5 rounded-xl shrink-0 ${
-                                                active ? 'bg-white/15' : 'bg-[#F5EFE0]'
+                                                active ? 'bg-white/15' : 'bg-white/90'
                                             }`}
                                         >
                                             {m.icon}
@@ -507,7 +612,7 @@ export default function GameArena({
                                     onClick={() => setGradeFilter(0)}
                                     className={`px-3.5 py-1.5 rounded-full text-sm font-extrabold border cursor-pointer transition ${
                                         gradeFilter === 0
-                                            ? 'bg-[#D84A2A] text-white border-[#D84A2A]'
+                                            ? 'bg-[#E86441] text-white border-[#E86441]'
                                             : 'bg-white text-[#16263E] border-[#D5CBB6] hover:border-[#16263E]'
                                     }`}
                                 >
@@ -520,7 +625,7 @@ export default function GameArena({
                                         onClick={() => setGradeFilter(g)}
                                         className={`px-3.5 py-1.5 rounded-full text-sm font-extrabold border cursor-pointer transition tabular-nums ${
                                             gradeFilter === g
-                                                ? 'bg-[#D84A2A] text-white border-[#D84A2A]'
+                                                ? 'bg-[#E86441] text-white border-[#E86441]'
                                                 : 'bg-white text-[#16263E] border-[#D5CBB6] hover:border-[#16263E]'
                                         }`}
                                     >
@@ -551,7 +656,7 @@ export default function GameArena({
                                     return (
                                         <div
                                             key={unit.id}
-                                            className="lp-sheet rounded-2xl p-5 flex flex-col justify-between gap-4"
+                                            className="lp-sheet rounded-3xl p-5 flex flex-col justify-between gap-4"
                                         >
                                             <div className="flex items-start gap-4">
                                                 <IllustrationPlate
@@ -628,18 +733,54 @@ export default function GameArena({
                                 </div>
                             </div>
 
-                            <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${roundQuestions.length}, minmax(0, 1fr))` }}>
+                            <div
+                                className="grid gap-1.5"
+                                style={{ gridTemplateColumns: `repeat(${roundQuestions.length}, minmax(0, 1fr))` }}
+                            >
                                 {roundQuestions.map((_, idx) => {
                                     const logItem = answersLog[idx];
                                     const bg = logItem
                                         ? logItem.ok
                                             ? 'bg-[#157A58]'
-                                            : 'bg-[#D84A2A]'
+                                            : 'bg-[#E86441]'
                                         : idx === currentIndex
                                           ? 'bg-[#E09F1F]'
                                           : 'bg-[#E8E1D1]';
                                     return <div key={idx} className={`h-2.5 rounded-full transition-colors ${bg}`} />;
                                 })}
+                            </div>
+                        </div>
+
+                        {/* Reactive Penguin Companion Strip */}
+                        <div className="flex items-center gap-3 mb-4 px-1">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (currentQuestion?.english_text && checkedState) {
+                                        speakEnglish(currentQuestion.english_text, { force: true });
+                                    } else {
+                                        playPenguinVoice('encourage', { force: true });
+                                    }
+                                }}
+                                title="Ketuk maskot penguin!"
+                                className="cursor-pointer bg-transparent border-0 p-0 shrink-0"
+                            >
+                                <img
+                                    src="/images/penguin-mascot.png"
+                                    alt="Maskot Penguin LinguaPlay"
+                                    className={`w-16 sm:w-20 h-auto ${
+                                        checkedState?.isCorrect ? 'lp-mascot-cheer' : 'lp-mascot-float'
+                                    }`}
+                                />
+                            </button>
+                            <div className="relative bg-white/95 border-2 border-[#E2D9C5] rounded-2xl px-4 py-2.5 shadow-sm">
+                                <span
+                                    aria-hidden="true"
+                                    className="absolute -left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 bg-white border-l-2 border-b-2 border-[#E2D9C5] rotate-45"
+                                />
+                                <p className="text-xs sm:text-sm font-extrabold text-[#16263E] relative">
+                                    {mascotMessage}
+                                </p>
                             </div>
                         </div>
 
@@ -653,8 +794,8 @@ export default function GameArena({
                                     <span
                                         className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${
                                             currentQuestion.game_type === 'vocab'
-                                                ? 'bg-[#E6F4EE] text-[#157A58]'
-                                                : 'bg-[#FCE7E1] text-[#D84A2A]'
+                                                ? 'bg-[#E6F7F1] text-[#157A58]'
+                                                : 'bg-[#FDEEE8] text-[#E86441]'
                                         }`}
                                     >
                                         {currentQuestion.game_type === 'vocab' ? (
@@ -697,7 +838,7 @@ export default function GameArena({
                                                     'bg-[#E6F4EE] border-2 border-[#157A58] text-[#0F5940] shadow-none';
                                             } else if (isPicked) {
                                                 tileClass =
-                                                    'bg-[#FCE7E1] border-2 border-[#D84A2A] text-[#9E2B12] shadow-none';
+                                                    'bg-[#FCE7E1] border-2 border-[#E86441] text-[#9E2B12] shadow-none';
                                             } else {
                                                 tileClass =
                                                     'bg-[#F8F5EC] border-2 border-[#E5DEC9] text-[#43546D] opacity-70 shadow-none';
@@ -715,7 +856,7 @@ export default function GameArena({
                                                     onClick={() => handlePickVocab(choice)}
                                                     className="flex-1 flex items-center gap-3 text-left px-3 py-3 rounded-xl cursor-pointer disabled:cursor-default"
                                                 >
-                                                    <span className="w-7 h-7 rounded-lg bg-[#F3EDE0] text-[#16263E] font-extrabold text-xs grid place-items-center shrink-0 tabular-nums">
+                                                    <span className="w-7 h-7 rounded-lg bg-[#FEF4DC] text-[#16263E] font-extrabold text-xs grid place-items-center shrink-0 tabular-nums">
                                                         {idx + 1}
                                                     </span>
                                                     <span className="font-display text-xl font-bold">{choice}</span>
@@ -730,7 +871,7 @@ export default function GameArena({
                                                         }}
                                                         title={`Dengarkan pengucapan "${choice}"`}
                                                         aria-label={`Dengarkan ${choice}`}
-                                                        className="p-2.5 rounded-xl bg-[#F5EFE0] hover:bg-[#16263E] hover:text-white text-[#16263E] transition cursor-pointer shrink-0"
+                                                        className="p-2.5 rounded-xl bg-[#EDF8FC] hover:bg-[#16263E] hover:text-white text-[#16263E] transition cursor-pointer shrink-0"
                                                     >
                                                         <IconSpeaker className="w-4 h-4" />
                                                     </button>
@@ -741,19 +882,21 @@ export default function GameArena({
                                 </div>
                             ) : (
                                 <div className="mt-6">
-                                    <div className="rounded-2xl bg-[#FBF8F1] border-2 border-dashed border-[#C7BC9F] p-4 min-h-[86px] flex flex-wrap items-center gap-2.5">
+                                    <div className="rounded-2xl bg-[#F8FBFE] border-2 border-dashed border-[#B9CEDF] p-4 min-h-[86px] flex flex-wrap items-center gap-2.5">
                                         {placedTiles.length === 0 ? (
                                             <span className="text-sm font-bold text-[#43546D]">
                                                 Ketuk kata di bawah untuk mulai menyusun kalimat Bahasa Inggris...
                                             </span>
                                         ) : (
-                                            placedTiles.map((tile) => (
+                                            placedTiles.map((tile, idx) => (
                                                 <button
                                                     key={tile.tileId}
                                                     type="button"
                                                     disabled={!!checkedState}
                                                     onClick={() => handleRemovePlacedTile(tile.tileId)}
-                                                    className="px-4 py-2.5 rounded-xl bg-[#16263E] text-white font-display text-lg font-bold shadow-sm hover:bg-[#D84A2A] transition cursor-pointer disabled:cursor-default"
+                                                    className={`px-4 py-2.5 rounded-xl font-display text-lg font-bold shadow-sm transition cursor-pointer disabled:cursor-default ${
+                                                        SENTENCE_PILL_TONES[idx % SENTENCE_PILL_TONES.length]
+                                                    }`}
                                                 >
                                                     {tile.word}
                                                 </button>
@@ -779,7 +922,7 @@ export default function GameArena({
                                                     playChime('tap');
                                                     setPlacedTileIds([]);
                                                 }}
-                                                className="text-xs font-extrabold text-[#D84A2A] hover:underline cursor-pointer"
+                                                className="text-xs font-extrabold text-[#E86441] hover:underline cursor-pointer"
                                             >
                                                 Kosongkan Semua
                                             </button>
@@ -832,7 +975,7 @@ export default function GameArena({
                                     className={`mt-6 rounded-2xl p-5 border-2 lp-pop ${
                                         checkedState.isCorrect
                                             ? 'bg-[#E6F4EE] border-[#157A58] text-[#0F5940]'
-                                            : 'bg-[#FCE7E1] border-[#D84A2A] text-[#7D210D]'
+                                            : 'bg-[#FCE7E1] border-[#E86441] text-[#7D210D]'
                                     }`}
                                 >
                                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -840,7 +983,7 @@ export default function GameArena({
                                             <div className="flex items-center gap-2">
                                                 <span
                                                     className={`w-7 h-7 rounded-full grid place-items-center text-white ${
-                                                        checkedState.isCorrect ? 'bg-[#157A58]' : 'bg-[#D84A2A]'
+                                                        checkedState.isCorrect ? 'bg-[#157A58]' : 'bg-[#E86441]'
                                                     }`}
                                                 >
                                                     {checkedState.isCorrect ? (
@@ -908,12 +1051,17 @@ export default function GameArena({
                             return (
                                 <div className="lp-sheet rounded-3xl p-6 sm:p-8">
                                     <div className="text-center pb-6 border-b border-[#EFE8D8]">
-                                        <div className="inline-flex items-center gap-2 mb-3">
+                                        <img
+                                            src="/images/penguin-mascot.png"
+                                            alt="Maskot Penguin Merayakan"
+                                            className="w-28 h-auto mx-auto mb-2 lp-mascot-cheer"
+                                        />
+                                        <div className="inline-flex items-center gap-2 mb-2">
                                             {[1, 2, 3].map((n) => (
                                                 <IconStar
                                                     key={n}
                                                     filled={n <= stars}
-                                                    className={`w-11 h-11 ${
+                                                    className={`w-10 h-10 ${
                                                         n <= stars ? 'text-[#E09F1F]' : 'text-[#DFD7C5]'
                                                     }`}
                                                 />
@@ -932,20 +1080,20 @@ export default function GameArena({
                                         </p>
 
                                         <div className="grid grid-cols-3 gap-3 max-w-md mx-auto mt-5">
-                                            <div className="rounded-2xl bg-[#FBF8F1] border border-[#DDD4C0] p-3">
+                                            <div className="rounded-2xl bg-[#E6F7F1] border border-[#B2E1D1] p-3">
                                                 <div className="font-display text-2xl font-bold text-[#157A58] tabular-nums">
                                                     {correctTotal}/{answersLog.length}
                                                 </div>
                                                 <div className="text-xs font-bold text-[#43546D]">Jawaban Benar</div>
                                             </div>
-                                            <div className="rounded-2xl bg-[#FBF8F1] border border-[#DDD4C0] p-3">
+                                            <div className="rounded-2xl bg-[#EDF8FC] border border-[#BBE0EE] p-3">
                                                 <div className="font-display text-2xl font-bold text-[#16263E] tabular-nums">
                                                     {accuracy}%
                                                 </div>
                                                 <div className="text-xs font-bold text-[#43546D]">Ketepatan</div>
                                             </div>
-                                            <div className="rounded-2xl bg-[#FBF8F1] border border-[#DDD4C0] p-3">
-                                                <div className="font-display text-2xl font-bold text-[#D84A2A] tabular-nums">
+                                            <div className="rounded-2xl bg-[#FDEEE8] border border-[#F2C4B5] p-3">
+                                                <div className="font-display text-2xl font-bold text-[#E86441] tabular-nums">
                                                     {scorePoints}
                                                 </div>
                                                 <div className="text-xs font-bold text-[#43546D]">Total Poin</div>
@@ -978,7 +1126,7 @@ export default function GameArena({
                                                         <div className="flex items-center gap-2 flex-wrap">
                                                             <span
                                                                 className={`px-2 py-0.5 rounded-md text-xs font-extrabold text-white ${
-                                                                    item.ok ? 'bg-[#157A58]' : 'bg-[#D84A2A]'
+                                                                    item.ok ? 'bg-[#157A58]' : 'bg-[#E86441]'
                                                                 }`}
                                                             >
                                                                 {item.ok ? 'Benar' : 'Perlu Latihan'}
@@ -1063,7 +1211,7 @@ export default function GameArena({
                             }}
                             className={`w-full text-left p-4 rounded-2xl border-2 mb-3 cursor-pointer transition ${
                                 activePlayer === null
-                                    ? 'bg-[#EEF3EC] border-[#16263E]'
+                                    ? 'bg-[#E6F7F1] border-[#16263E]'
                                     : 'bg-white border-[#DDD4C0] hover:border-[#16263E]'
                             }`}
                         >

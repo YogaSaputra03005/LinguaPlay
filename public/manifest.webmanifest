@@ -1,7 +1,7 @@
 {
   "name": "LinguaPlay — Interactive English Game",
   "short_name": "LinguaPlay",
-  "description": "Game pembelajaran Bahasa Inggris interaktif: Tebak Kosakata & Susun Kalimat dengan pengucapan suara Chromium.",
+  "description": "Game pembelajaran Bahasa Inggris interaktif: Tebak Kosakata & Susun Kalimat dengan maskot penguin dan pengucapan suara Chromium.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FBF8F1",
@@ -9,10 +9,15 @@
   "orientation": "any",
   "icons": [
     {
+      "src": "/images/penguin-avatar.png",
+      "sizes": "220x220",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
       "src": "/icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/svg+xml"
     }
   ]
 }

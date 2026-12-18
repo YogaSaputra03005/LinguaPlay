@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
     apiCheckClassroom,
     apiLogin,
@@ -7,12 +7,21 @@ import {
     fetchTemplateBank,
 } from './lib/api';
 import {
+    getMusicEnabled,
     getSoundEnabled,
     isSpeechSupported,
     playChime,
+    playPenguinSound,
+    playPenguinVoice,
+    setMusicEnabled,
+    setMusicScene,
     setSoundEnabled,
     speakEnglish,
+    speakPenguin,
+    stopPenguinVoice,
+    unlockAudioFromGesture,
 } from './lib/speech';
+import ClassroomBackdrop from './components/ClassroomBackdrop';
 import GameArena from './components/GameArena';
 import {
     AdminDashboard,
@@ -25,8 +34,10 @@ import {
     IconArrowLeft,
     IconBook,
     IconCheck,
+    IconMusic,
     IconPlay,
     IconPuzzle,
+    IconRefresh,
     IconSchool,
     IconSpeaker,
     IconUsers,
@@ -37,10 +48,135 @@ import {
 const DEMO_SENTENCE = ['English', 'is', 'fun', 'to', 'learn'];
 const DEMO_SHUFFLED = ['fun', 'English', 'learn', 'is', 'to'];
 
+const PILL_COLORS = [
+    'bg-[#F1934B] text-white hover:bg-[#DC7D36]',
+    'bg-[#4587EE] text-white hover:bg-[#3173DB]',
+    'bg-[#38A57B] text-white hover:bg-[#2B8C66]',
+    'bg-[#E6A325] text-white hover:bg-[#CC8D17]',
+    'bg-[#5D66B8] text-white hover:bg-[#4952A3]',
+];
+
+function SparkleAccent({ className = 'w-5 h-5 text-[#F0B44C]' }) {
+    return (
+        <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+            <path d="M12 1.5l2.4 7.6 7.6 2.4-7.6 2.4-2.4 7.6-2.4-7.6L2 11.5l7.6-2.4z" />
+        </svg>
+    );
+}
+
+function PenguinFootprintsAccent() {
+    return (
+        <svg viewBox="0 0 42 26" className="w-8 h-5 text-[#43546D]/60 inline-block ml-1.5" fill="currentColor" aria-hidden="true">
+            <g transform="translate(11, 14) rotate(-20)">
+                <ellipse cx="0" cy="2" rx="4.2" ry="5.5" />
+                <circle cx="-4.2" cy="-5" r="2.1" />
+                <circle cx="0" cy="-6.8" r="2.2" />
+                <circle cx="4.2" cy="-5" r="2.1" />
+            </g>
+            <g transform="translate(29, 17) rotate(14)">
+                <ellipse cx="0" cy="2" rx="3.8" ry="5" />
+                <circle cx="-3.8" cy="-4.5" r="1.9" />
+                <circle cx="0" cy="-6.2" r="2" />
+                <circle cx="3.8" cy="-4.5" r="1.9" />
+            </g>
+        </svg>
+    );
+}
+
+const GREETING_CAPTIONS = [
+    'Halo teman-teman!',
+    'Selamat datang di LinguaPlay!',
+    'Yuk, kita belajar Bahasa Inggris!',
+];
+
 function MiniSentenceWorkbench() {
     const [picked, setPicked] = useState(['English', 'is']);
+    const [mascotCheering, setMascotCheering] = useState(false);
+    const [isGreeting, setIsGreeting] = useState(false);
+    const [captionIndex, setCaptionIndex] = useState(-1);
+    const [audioNeedsTap, setAudioNeedsTap] = useState(false);
+    const [useStaticMascot, setUseStaticMascot] = useState(() => {
+        if (typeof window !== 'undefined' && window.matchMedia) {
+            return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        }
+        return false;
+    });
+    const videoRef = useRef(null);
+    const hasAutoStartedRef = useRef(false);
     const remaining = DEMO_SHUFFLED.filter((w) => !picked.includes(w));
     const completed = picked.join(' ') === DEMO_SENTENCE.join(' ');
+
+    const startGreetingShow = ({ fromUserClick = false } = {}) => {
+        const video = videoRef.current;
+        setIsGreeting(true);
+        setCaptionIndex(0);
+
+        if (video && !useStaticMascot) {
+            try {
+                if (fromUserClick || video.ended || video.currentTime > 0.35) {
+                    video.currentTime = 0;
+                }
+                if (video.paused) {
+                    const vp = video.play();
+                    if (vp && typeof vp.catch === 'function') {
+                        vp.catch(() => {});
+                    }
+                }
+            } catch {
+                // fallback silently
+            }
+        }
+
+        playPenguinVoice('welcome', { force: fromUserClick }).then((played) => {
+            if (played) {
+                setAudioNeedsTap(false);
+            } else if (!fromUserClick && getSoundEnabled()) {
+                setAudioNeedsTap(true);
+            }
+        });
+    };
+
+    const handleVideoCanPlay = () => {
+        if (hasAutoStartedRef.current) {
+            return;
+        }
+        hasAutoStartedRef.current = true;
+        startGreetingShow({ fromUserClick: false });
+    };
+
+    useEffect(() => {
+        // Fallback auto-start if static mode or video already cached before onCanPlay attaches
+        const timer = setTimeout(() => {
+            if (!hasAutoStartedRef.current) {
+                hasAutoStartedRef.current = true;
+                startGreetingShow({ fromUserClick: false });
+            }
+        }, 120);
+        return () => {
+            clearTimeout(timer);
+            stopPenguinVoice();
+        };
+    }, []);
+
+    const handleVideoTimeUpdate = () => {
+        const video = videoRef.current;
+        if (!video) {
+            return;
+        }
+        const t = video.currentTime;
+        const nextIdx = t < 1.45 ? 0 : t < 3.05 ? 1 : 2;
+        setCaptionIndex((prev) => (prev === nextIdx ? prev : nextIdx));
+    };
+
+    const handleVideoEnded = () => {
+        setIsGreeting(false);
+        setCaptionIndex(-1);
+    };
+
+    const greetFromPenguin = () => {
+        unlockAudioFromGesture();
+        startGreetingShow({ fromUserClick: true });
+    };
 
     const tapWord = (word) => {
         playChime('tap');
@@ -49,132 +185,225 @@ function MiniSentenceWorkbench() {
         setPicked(next);
         if (next.join(' ') === DEMO_SENTENCE.join(' ')) {
             setTimeout(() => {
+                playPenguinSound('happy');
                 playChime('correct');
-                speakEnglish('English is fun to learn');
+                speakPenguin(['Yay! Great job!', 'English is fun to learn!']);
+                setMascotCheering(true);
+                setTimeout(() => setMascotCheering(false), 1500);
             }, 260);
         }
     };
 
+    const bubbleText = completed
+        ? 'Yay! Hebat sekali! "English is fun to learn!"'
+        : isGreeting && captionIndex >= 0
+          ? GREETING_CAPTIONS[captionIndex]
+          : 'Halo! Ayo Belajar Bahasa Inggris Sambil Bermain!';
+
     return (
-        <div className="lp-sheet rounded-3xl p-6 sm:p-7">
-            <div className="flex items-center justify-between gap-3 pb-4 border-b border-[#EFE8D8]">
-                <div className="flex items-center gap-3">
-                    <IllustrationPlate name="globe" className="w-14 h-14 shrink-0" />
-                    <div>
-                        <h2 className="font-display text-xl font-bold text-[#16263E]">
+        <div className="relative pt-14 sm:pt-16">
+            {/* Speech bubble sits cleanly ABOVE the white card so it NEVER overlaps the card title */}
+            <button
+                type="button"
+                onClick={greetFromPenguin}
+                title="Ketuk untuk memutar ulang sapaan Maskot Penguin"
+                className="absolute top-0 left-24 sm:left-28 z-30 bg-white border-2 border-[#E2D9C5] hover:border-[#F1934B] rounded-2xl px-4 py-2 shadow-md max-w-[270px] text-left cursor-pointer transition"
+            >
+                <span
+                    aria-hidden="true"
+                    className="absolute -left-2 bottom-2.5 w-3.5 h-3.5 bg-white border-l-2 border-b-2 border-[#E2D9C5] rotate-45"
+                />
+                <p className="text-xs font-extrabold text-[#16263E] leading-snug relative flex items-center gap-1.5">
+                    {isGreeting && (
+                        <span
+                            aria-hidden="true"
+                            className="inline-block w-2 h-2 rounded-full bg-[#E86441] animate-pulse shrink-0"
+                        />
+                    )}
+                    <span>{bubbleText}</span>
+                </p>
+                {audioNeedsTap && !completed && (
+                    <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-extrabold text-[#E86441]">
+                        <IconSpeaker className="w-3 h-3" />
+                        <span>Ketuk penguin untuk dengar suaranya</span>
+                    </span>
+                )}
+            </button>
+
+            {/* Animated transparent greeting penguin anchored firmly in place on the top-left corner */}
+            <button
+                type="button"
+                onClick={greetFromPenguin}
+                title="Ketuk untuk melihat & mendengar sapaan Maskot Penguin!"
+                className="absolute -top-2 sm:-top-3 left-0 sm:-left-6 z-30 cursor-pointer bg-transparent border-0 p-0 focus-visible:rounded-2xl"
+            >
+                {useStaticMascot ? (
+                    <img
+                        src="/images/penguin-greet-poster.png"
+                        alt="Maskot Penguin LinguaPlay"
+                        className="w-24 sm:w-28 aspect-[3/4] object-contain select-none drop-shadow-[0_6px_12px_rgba(22,38,62,0.16)]"
+                    />
+                ) : (
+                    <video
+                        ref={videoRef}
+                        src="/video/penguin-greet.webm?v=24fps"
+                        poster="/images/penguin-greet-poster.png"
+                        muted
+                        playsInline
+                        preload="auto"
+                        onCanPlay={handleVideoCanPlay}
+                        onPlay={() => setIsGreeting(true)}
+                        onTimeUpdate={handleVideoTimeUpdate}
+                        onEnded={handleVideoEnded}
+                        onError={() => setUseStaticMascot(true)}
+                        aria-label="Animasi Maskot Penguin LinguaPlay menyapa"
+                        className={`w-24 sm:w-28 aspect-[3/4] object-contain select-none pointer-events-none transform-gpu drop-shadow-[0_6px_12px_rgba(22,38,62,0.16)] transition-transform duration-300 ${
+                            mascotCheering ? 'scale-[1.03]' : 'scale-100'
+                        }`}
+                    />
+                )}
+            </button>
+
+            <div className="lp-sheet rounded-3xl p-5 sm:p-7 relative z-10">
+                <div className="flex items-center justify-between gap-3 pb-4 pl-20 sm:pl-20 border-b border-[#EFE8D8]">
+                    <div className="min-w-0">
+                        <h2 className="font-display text-lg sm:text-xl font-bold text-[#16263E] leading-tight">
                             Coba Langsung Susun Kalimat
                         </h2>
-                        <p className="text-xs font-semibold text-[#43546D]">
+                        <p className="text-xs font-semibold text-[#43546D] mt-0.5">
                             Terjemahkan: &ldquo;Bahasa Inggris menyenangkan untuk dipelajari&rdquo;
                         </p>
                     </div>
-                </div>
-                {isSpeechSupported() && (
-                    <button
-                        type="button"
-                        onClick={() => speakEnglish('English is fun to learn', { force: true })}
-                        className="lp-tile p-2.5 rounded-xl text-[#16263E] cursor-pointer shrink-0"
-                        title="Dengarkan kalimat contoh"
-                    >
-                        <IconSpeaker className="w-5 h-5" />
-                    </button>
-                )}
-            </div>
-
-            <div
-                className={`mt-4 rounded-2xl p-4 min-h-[72px] border-2 flex flex-wrap items-center gap-2 transition ${
-                    completed
-                        ? 'bg-[#E6F4EE] border-[#157A58]'
-                        : 'bg-[#FBF8F1] border-dashed border-[#C7BC9F]'
-                }`}
-            >
-                {picked.length === 0 ? (
-                    <span className="text-xs font-bold text-[#43546D]">
-                        Ketuk kepingan kata di bawah untuk merangkai kalimat...
-                    </span>
-                ) : (
-                    picked.map((word) => (
+                    {isSpeechSupported() && (
                         <button
-                            key={word}
+                            type="button"
+                            onClick={() => speakEnglish('English is fun to learn', { force: true })}
+                            className="lp-tile p-2.5 rounded-xl text-[#16263E] cursor-pointer shrink-0"
+                            title="Dengarkan kalimat contoh"
+                        >
+                            <IconSpeaker className="w-5 h-5" />
+                        </button>
+                    )}
+                </div>
+
+                <div
+                    className={`mt-4 rounded-2xl p-4 min-h-[72px] border-2 flex flex-wrap items-center gap-2 transition ${
+                        completed
+                            ? 'bg-[#E6F4EE] border-[#157A58]'
+                            : 'bg-[#F8FBFE] border-dashed border-[#B9CEDF]'
+                    }`}
+                >
+                    {picked.length === 0 ? (
+                        <span className="text-xs font-bold text-[#43546D]">
+                            Ketuk kepingan kata di bawah untuk merangkai kalimat...
+                        </span>
+                    ) : (
+                        picked.map((word, idx) => (
+                            <button
+                                key={word}
+                                type="button"
+                                onClick={() => {
+                                    playChime('tap');
+                                    setPicked((prev) => prev.filter((w) => w !== word));
+                                }}
+                                className={`px-4 py-2 rounded-xl font-display text-base font-bold cursor-pointer shadow-sm transition ${
+                                    completed
+                                        ? 'bg-[#157A58] text-white'
+                                        : PILL_COLORS[idx % PILL_COLORS.length]
+                                }`}
+                            >
+                                {word}
+                            </button>
+                        ))
+                    )}
+                </div>
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap gap-2">
+                        {remaining.map((word) => (
+                            <button
+                                key={word}
+                                type="button"
+                                onClick={() => tapWord(word)}
+                                className="lp-tile px-3.5 py-2 rounded-xl font-display text-base font-bold text-[#16263E] cursor-pointer"
+                            >
+                                {word}
+                            </button>
+                        ))}
+                    </div>
+
+                    {picked.length > 0 && (
+                        <button
                             type="button"
                             onClick={() => {
                                 playChime('tap');
-                                setPicked((prev) => prev.filter((w) => w !== word));
+                                setPicked([]);
                             }}
-                            className={`px-3.5 py-2 rounded-xl font-display text-base font-bold cursor-pointer transition ${
-                                completed
-                                    ? 'bg-[#157A58] text-white'
-                                    : 'bg-[#16263E] text-white hover:bg-[#D84A2A]'
-                            }`}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#D5CBB6] text-xs font-extrabold text-[#16263E] hover:border-[#16263E] cursor-pointer shadow-xs transition"
                         >
-                            {word}
+                            <IconRefresh className="w-3.5 h-3.5" />
+                            <span>Ulangi</span>
                         </button>
-                    ))
+                    )}
+                </div>
+
+                {completed && (
+                    <div className="mt-4 p-3 rounded-xl bg-[#E6F4EE] text-[#0F5940] text-xs font-extrabold flex items-center justify-between gap-2 lp-pop">
+                        <span className="inline-flex items-center gap-1.5">
+                            <IconCheck className="w-4 h-4" />
+                            <span>Tepat! &ldquo;English is fun to learn&rdquo; — siap mencoba 48 tantangan lainnya!</span>
+                        </span>
+                    </div>
                 )}
-            </div>
 
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-2">
-                    {remaining.map((word) => (
-                        <button
-                            key={word}
-                            type="button"
-                            onClick={() => tapWord(word)}
-                            className="lp-tile px-3.5 py-2 rounded-xl font-display text-base font-bold text-[#16263E] cursor-pointer"
-                        >
-                            {word}
-                        </button>
-                    ))}
-                </div>
-
-                {picked.length > 0 && (
-                    <button
-                        type="button"
-                        onClick={() => setPicked([])}
-                        className="text-xs font-extrabold text-[#43546D] hover:text-[#D84A2A] cursor-pointer"
-                    >
-                        Ulangi
-                    </button>
-                )}
-            </div>
-
-            {completed && (
-                <div className="mt-4 p-3 rounded-xl bg-[#E6F4EE] text-[#0F5940] text-xs font-extrabold flex items-center justify-between gap-2 lp-pop">
-                    <span className="inline-flex items-center gap-1.5">
-                        <IconCheck className="w-4 h-4" />
-                        <span>Tepat! &ldquo;English is fun to learn&rdquo; — siap mencoba 48 tantangan lainnya!</span>
-                    </span>
-                </div>
-            )}
-
-            <div className="mt-5 pt-4 border-t border-[#EFE8D8]">
-                <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-extrabold text-[#43546D]">
-                        Contoh Kartu Suara Kosakata (Ketuk untuk mendengar):
-                    </span>
-                </div>
-                <div className="grid grid-cols-3 gap-2.5">
-                    {[
-                        ['Apple', 'Apel', 'apple'],
-                        ['Bicycle', 'Sepeda', 'bicycle'],
-                        ['Library', 'Perpustakaan', 'library'],
-                    ].map(([en, idWord, icon]) => (
-                        <button
-                            key={en}
-                            type="button"
-                            onClick={() => {
-                                playChime('tap');
-                                speakEnglish(en, { force: true });
-                            }}
-                            className="lp-tile rounded-xl p-2.5 text-left flex items-center gap-2.5 cursor-pointer"
-                        >
-                            <IllustrationPlate name={icon} className="w-10 h-10 shrink-0" />
-                            <div className="min-w-0">
-                                <div className="font-display text-sm font-bold text-[#16263E] truncate">{en}</div>
-                                <div className="text-[11px] font-semibold text-[#43546D] truncate">{idWord}</div>
-                            </div>
-                        </button>
-                    ))}
+                <div className="mt-5 pt-4 border-t border-[#EFE8D8]">
+                    <div className="flex items-center justify-between mb-2.5">
+                        <span className="text-xs font-extrabold text-[#43546D]">
+                            Contoh Kartu Suara Kosakata (Ketuk untuk mendengar):
+                        </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {[
+                            [
+                                'Apple',
+                                'Apel',
+                                'apple',
+                                'bg-[#FEF0ED] border-[#F6C6BA] hover:border-[#E86441]',
+                                'text-[#E86441]',
+                            ],
+                            [
+                                'Bicycle',
+                                'Sepeda',
+                                'bicycle',
+                                'bg-[#EDF8FC] border-[#BBE0EE] hover:border-[#3F8DD1]',
+                                'text-[#3F8DD1]',
+                            ],
+                            [
+                                'Library',
+                                'Perpustakaan',
+                                'library',
+                                'bg-[#FEF8E6] border-[#F0D99B] hover:border-[#D99B1C]',
+                                'text-[#C58714]',
+                            ],
+                        ].map(([en, idWord, icon, cardTone, iconTone]) => (
+                            <button
+                                key={en}
+                                type="button"
+                                onClick={() => {
+                                    playChime('tap');
+                                    speakEnglish(en, { force: true });
+                                }}
+                                className={`relative rounded-2xl border-2 px-2.5 py-2 text-left flex items-center gap-2 cursor-pointer transition hover:-translate-y-0.5 ${cardTone}`}
+                            >
+                                <IllustrationPlate name={icon} className="w-8 h-8 shrink-0" />
+                                <div className="min-w-0 pr-3.5">
+                                    <div className="font-display text-sm font-bold text-[#16263E] leading-tight">{en}</div>
+                                    <div className="text-[10.5px] font-semibold text-[#43546D] leading-tight">{idWord}</div>
+                                </div>
+                                <IconSpeaker className={`w-3.5 h-3.5 absolute top-1.5 right-1.5 ${iconTone}`} />
+                            </button>
+                        ))}
+                    </div>
                 </div>
             </div>
         </div>
@@ -208,8 +437,10 @@ function LoginScreen({ onSuccess, onBack, onPlayTemplate }) {
     };
 
     return (
-        <div className="min-h-screen bg-[#FBF8F1] lp-notebook-grid flex flex-col justify-center px-4 py-10">
-            <div className="max-w-md w-full mx-auto space-y-5 lp-pop">
+        <div className="relative min-h-screen flex flex-col justify-center px-4 py-10">
+            <ClassroomBackdrop variant="soft" />
+
+            <div className="relative z-10 max-w-md w-full mx-auto space-y-5 lp-pop">
                 <button
                     type="button"
                     onClick={onBack}
@@ -219,14 +450,25 @@ function LoginScreen({ onSuccess, onBack, onPlayTemplate }) {
                     <span>Kembali ke Beranda</span>
                 </button>
 
-                <div className="lp-sheet rounded-3xl p-6 sm:p-8">
-                    <h1 className="font-display text-3xl font-bold text-[#16263E]">Masuk Akun LinguaPlay</h1>
-                    <p className="text-sm text-[#43546D] mt-1">
-                        Satu pintu login untuk Guru, Sekolah, Wali Murid, dan Admin Platform.
-                    </p>
+                <div className="lp-sheet rounded-3xl p-6 sm:p-8 relative">
+                    <div className="flex items-center gap-3.5 mb-2">
+                        <img
+                            src="/images/penguin-avatar.png"
+                            alt="Maskot LinguaPlay"
+                            className="w-16 h-16 rounded-2xl bg-[#FEF5DC] border-2 border-[#F1D593] p-1 object-contain shrink-0"
+                        />
+                        <div>
+                            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#16263E]">
+                                Masuk Akun LinguaPlay
+                            </h1>
+                            <p className="text-xs sm:text-sm text-[#43546D]">
+                                Satu pintu login untuk Guru, Sekolah, Wali Murid, dan Admin.
+                            </p>
+                        </div>
+                    </div>
 
                     {error && (
-                        <div className="mt-4 p-3 rounded-xl bg-[#FCE7E1] border border-[#D84A2A] text-xs font-bold text-[#8A230D]">
+                        <div className="mt-4 p-3 rounded-xl bg-[#FCE7E1] border border-[#E86441] text-xs font-bold text-[#8A230D]">
                             {error}
                         </div>
                     )}
@@ -296,7 +538,7 @@ function LoginScreen({ onSuccess, onBack, onPlayTemplate }) {
                     <button
                         type="button"
                         onClick={onPlayTemplate}
-                        className="text-sm font-extrabold text-[#D84A2A] hover:underline cursor-pointer"
+                        className="text-sm font-extrabold text-[#E86441] hover:underline cursor-pointer bg-white/85 px-4 py-2 rounded-full border border-[#F2C4B5]"
                     >
                         Ingin langsung bermain tanpa akun? Coba Mode Latihan Bebas →
                     </button>
@@ -319,8 +561,29 @@ export default function LinguaPlayApp() {
     const [joiningClass, setJoiningClass] = useState(false);
 
     const [soundOn, setSoundOn] = useState(() => getSoundEnabled());
+    const [musicOn, setMusicOn] = useState(() => getMusicEnabled());
     const [installPrompt, setInstallPrompt] = useState(null);
     const [toast, setToast] = useState('');
+
+    useEffect(() => {
+        const wakeAudio = () => {
+            unlockAudioFromGesture();
+        };
+        window.addEventListener('pointerdown', wakeAudio, { once: true });
+        window.addEventListener('keydown', wakeAudio, { once: true });
+        return () => {
+            window.removeEventListener('pointerdown', wakeAudio);
+            window.removeEventListener('keydown', wakeAudio);
+        };
+    }, []);
+
+    useEffect(() => {
+        if (screen === 'home') {
+            setMusicScene('classroom');
+        } else if (screen !== 'play') {
+            setMusicScene('none');
+        }
+    }, [screen]);
 
     const notify = (msg) => {
         if (!msg) {
@@ -376,7 +639,7 @@ export default function LinguaPlayApp() {
     }, []);
 
     const startTemplatePlay = async () => {
-        playChime('tap');
+        playPenguinVoice('invite');
         let units = templateUnits;
         if (units.length === 0) {
             units = await fetchTemplateBank();
@@ -407,6 +670,7 @@ export default function LinguaPlayApp() {
     };
 
     const handleLogout = async () => {
+        playPenguinVoice('bye');
         try {
             await apiLogout();
         } catch {
@@ -420,11 +684,16 @@ export default function LinguaPlayApp() {
     if (booting) {
         return (
             <div className="min-h-screen bg-[#FBF8F1] grid place-items-center">
-                <div className="text-center">
+                <div className="text-center space-y-2">
+                    <img
+                        src="/images/penguin-mascot.png"
+                        alt="LinguaPlay"
+                        className="w-24 h-auto mx-auto lp-mascot-float"
+                    />
                     <div className="font-display text-4xl font-bold text-[#16263E]">
-                        Lingua<span className="text-[#D84A2A]">Play</span>
+                        Lingua<span className="text-[#E86441]">Play</span>
                     </div>
-                    <p className="text-sm font-bold text-[#43546D] mt-1">Menyiapkan ruang belajar Bahasa Inggris...</p>
+                    <p className="text-sm font-bold text-[#43546D]">Menyiapkan ruang kelas Bahasa Inggris...</p>
                 </div>
             </div>
         );
@@ -438,6 +707,10 @@ export default function LinguaPlayApp() {
                     classroomContext={classroomContext}
                     onExit={() => setScreen(returnToTeacher && auth.authenticated ? routeForRole(auth) : 'home')}
                     onNotify={notify}
+                    onAudioChange={() => {
+                        setSoundOn(getSoundEnabled());
+                        setMusicOn(getMusicEnabled());
+                    }}
                 />
             )}
 
@@ -502,14 +775,20 @@ export default function LinguaPlayApp() {
             )}
 
             {screen === 'home' && (
-                <div className="min-h-screen bg-[#FBF8F1] lp-notebook-grid flex flex-col justify-between">
-                    <header className="border-b border-[#DDD4C0] bg-[#FBF8F1]/95">
-                        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-h-screen flex flex-col bg-[#FBF8F1] overflow-x-clip">
+                    <header className="relative z-20 border-b border-[#EAE3D3] bg-[#FBF8F1]">
+                        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-3">
-                                <img src="/icon.svg" alt="LinguaPlay" className="w-11 h-11 rounded-xl" />
+                                <div className="w-11 h-11 rounded-xl bg-[#FEF4DC] border-2 border-[#F1D593] p-0.5 overflow-hidden grid place-items-center shrink-0">
+                                    <img
+                                        src="/images/penguin-avatar.png"
+                                        alt="LinguaPlay"
+                                        className="w-full h-full object-contain"
+                                    />
+                                </div>
                                 <div>
                                     <span className="font-display text-2xl font-bold text-[#16263E] tracking-tight">
-                                        Lingua<span className="text-[#D84A2A]">Play</span>
+                                        Lingua<span className="text-[#E86441]">Play</span>
                                     </span>
                                     <span className="block text-xs font-bold text-[#43546D]">
                                         Interactive English Workbook
@@ -521,17 +800,35 @@ export default function LinguaPlayApp() {
                                 <button
                                     type="button"
                                     onClick={() => {
+                                        const next = !musicOn;
+                                        setMusicOn(next);
+                                        setMusicEnabled(next);
+                                    }}
+                                    title={musicOn ? 'Matikan musik latar' : 'Putar musik belajar'}
+                                    aria-label={musicOn ? 'Matikan musik' : 'Nyalakan musik'}
+                                    className={`lp-tile px-3 py-2 rounded-xl inline-flex items-center gap-1.5 text-xs font-extrabold cursor-pointer ${
+                                        musicOn ? 'text-[#157A58]' : 'text-[#43546D]'
+                                    }`}
+                                >
+                                    <IconMusic className="w-4 h-4" muted={!musicOn} />
+                                    <span className="hidden sm:inline">{musicOn ? 'Musik' : 'Musik Mati'}</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => {
                                         const next = !soundOn;
                                         setSoundOn(next);
                                         setSoundEnabled(next);
                                     }}
+                                    title={soundOn ? 'Matikan suara karakter & pelafalan' : 'Nyalakan suara'}
                                     aria-label={soundOn ? 'Matikan suara' : 'Nyalakan suara'}
                                     className="lp-tile p-2.5 rounded-xl text-[#16263E] cursor-pointer"
                                 >
                                     {soundOn ? (
                                         <IconSpeaker className="w-5 h-5" />
                                     ) : (
-                                        <IconVolumeOff className="w-5 h-5 text-[#D84A2A]" />
+                                        <IconVolumeOff className="w-5 h-5 text-[#E86441]" />
                                     )}
                                 </button>
 
@@ -570,152 +867,210 @@ export default function LinguaPlayApp() {
                         </div>
                     </header>
 
-                    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12 w-full">
-                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-                            <div className="lg:col-span-6 space-y-6">
-                                <h1 className="font-display text-4xl sm:text-5xl font-bold text-[#16263E] leading-[1.12] tracking-tight">
-                                    Belajar Kosakata & Merangkai Kalimat Bahasa Inggris Sambil Bermain
-                                </h1>
+                    {/* Band 1: Full-Bleed Illustrated Classroom Hero Banner */}
+                    <section className="relative overflow-hidden border-b border-[#E5D5B5]">
+                        <ClassroomBackdrop variant="hero" />
 
-                                <p className="text-base sm:text-lg text-[#43546D] leading-relaxed max-w-xl">
-                                    Dirancang sederhana untuk ruang kelas maupun latihan mandiri di browser Chromium—lengkap
-                                    dengan pengucapan suara otomatis, latihan kosakata bergambar, dan permainan menyusun
-                                    kalimat.
-                                </p>
+                        <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-12 sm:pt-10 sm:pb-14 w-full">
+                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                                <div className="lg:col-span-6 space-y-5 pt-2">
+                                    <h1 className="font-display text-4xl sm:text-5xl font-bold text-[#16263E] leading-[1.12] tracking-tight [text-shadow:0_2px_16px_rgba(251,245,228,0.92)]">
+                                        Belajar Kosakata & Merangkai Kalimat Bahasa Inggris Sambil Bermain
+                                    </h1>
 
-                                <div className="flex flex-wrap items-center gap-3.5">
-                                    <button
-                                        type="button"
-                                        onClick={startTemplatePlay}
-                                        className="lp-btn-primary inline-flex items-center gap-2.5 px-6 py-4 rounded-2xl font-display text-xl font-bold cursor-pointer"
-                                    >
-                                        <IconPlay className="w-5 h-5" />
-                                        <span>Main Sekarang</span>
-                                    </button>
+                                    <p className="text-base sm:text-lg text-[#24344A] font-semibold leading-relaxed max-w-xl [text-shadow:0_1px_12px_rgba(251,245,228,0.95)]">
+                                        Dirancang sederhana untuk ruang kelas maupun latihan mandiri di browser
+                                        Chromium—lengkap dengan pengucapan suara otomatis, latihan kosakata bergambar,
+                                        dan permainan menyusun kalimat.
+                                    </p>
 
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setScreen(auth.authenticated ? routeForRole(auth) : 'login')
-                                        }
-                                        className="lp-tile px-5 py-4 rounded-2xl font-display text-lg font-bold text-[#16263E] cursor-pointer"
-                                    >
-                                        {auth.authenticated ? 'Buka Ruang Akun' : 'Login Guru & Wali'}
-                                    </button>
-                                </div>
-
-                                <form
-                                    onSubmit={(e) => {
-                                        e.preventDefault();
-                                        joinClassroomByCode(classCodeInput, false);
-                                    }}
-                                    className="lp-sheet rounded-2xl p-4 max-w-lg"
-                                >
-                                    <div className="flex items-center justify-between mb-2">
-                                        <label
-                                            htmlFor="kode-kelas-input"
-                                            className="text-xs font-extrabold text-[#16263E]"
-                                        >
-                                            Masuk Kelas dengan 4 Digit Kode Guru
-                                        </label>
+                                    <div className="flex flex-wrap items-center gap-3.5 pt-1">
                                         <button
                                             type="button"
-                                            onClick={() => {
-                                                setClassCodeInput('4829');
-                                                joinClassroomByCode('4829', false);
-                                            }}
-                                            className="text-xs font-extrabold text-[#D84A2A] hover:underline cursor-pointer"
+                                            onClick={startTemplatePlay}
+                                            className="lp-btn-primary inline-flex items-center gap-2.5 px-6 py-4 rounded-2xl font-display text-xl font-bold cursor-pointer"
                                         >
-                                            Coba Kode Kelas Demo (4829)
+                                            <IconPlay className="w-5 h-5" />
+                                            <span>Main Sekarang</span>
                                         </button>
-                                    </div>
-                                    <div className="flex gap-2.5">
-                                        <input
-                                            id="kode-kelas-input"
-                                            type="text"
-                                            inputMode="numeric"
-                                            maxLength={10}
-                                            placeholder="Contoh: 4829"
-                                            value={classCodeInput}
-                                            onChange={(e) => setClassCodeInput(e.target.value)}
-                                            className="flex-1 px-4 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D5CBB6] font-display text-lg font-bold tracking-widest text-[#16263E] tabular-nums"
-                                        />
-                                        <button
-                                            type="submit"
-                                            disabled={joiningClass}
-                                            className="lp-btn-ink px-5 py-2.5 rounded-xl font-display font-bold text-sm cursor-pointer"
-                                        >
-                                            {joiningClass ? 'Memuat...' : 'Masuk Kelas'}
-                                        </button>
-                                    </div>
-                                </form>
-                            </div>
 
-                            <div className="lg:col-span-6">
-                                <MiniSentenceWorkbench />
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setScreen(auth.authenticated ? routeForRole(auth) : 'login')
+                                            }
+                                            className="lp-tile px-5 py-4 rounded-2xl font-display text-lg font-bold text-[#16263E] cursor-pointer"
+                                        >
+                                            {auth.authenticated ? 'Buka Ruang Akun' : 'Login Guru & Wali'}
+                                        </button>
+                                    </div>
+
+                                    <form
+                                        onSubmit={(e) => {
+                                            e.preventDefault();
+                                            joinClassroomByCode(classCodeInput, false);
+                                        }}
+                                        className="lp-sheet rounded-2xl p-4 max-w-lg"
+                                    >
+                                        <div className="flex items-center justify-between gap-2 mb-2">
+                                            <label
+                                                htmlFor="kode-kelas-input"
+                                                className="text-xs font-extrabold text-[#16263E]"
+                                            >
+                                                Masuk Kelas dengan 4 Digit Kode Guru
+                                            </label>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setClassCodeInput('4829');
+                                                    joinClassroomByCode('4829', false);
+                                                }}
+                                                className="text-xs font-extrabold text-[#E86441] hover:underline cursor-pointer"
+                                            >
+                                                Coba Kode Kelas Demo (4829)
+                                            </button>
+                                        </div>
+                                        <div className="flex gap-2.5">
+                                            <input
+                                                id="kode-kelas-input"
+                                                type="text"
+                                                inputMode="numeric"
+                                                maxLength={10}
+                                                placeholder="Contoh: 4829"
+                                                value={classCodeInput}
+                                                onChange={(e) => setClassCodeInput(e.target.value)}
+                                                className="flex-1 px-4 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D5CBB6] font-display text-lg font-bold tracking-widest text-[#16263E] tabular-nums"
+                                            />
+                                            <button
+                                                type="submit"
+                                                disabled={joiningClass}
+                                                className="lp-btn-ink px-5 py-2.5 rounded-xl font-display font-bold text-sm cursor-pointer"
+                                            >
+                                                {joiningClass ? 'Memuat...' : 'Masuk Kelas'}
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+
+                                <div className="lg:col-span-6">
+                                    <MiniSentenceWorkbench />
+                                </div>
                             </div>
                         </div>
+                    </section>
 
-                        <section className="mt-14 pt-10 border-t border-[#DDD4C0]">
-                            <h2 className="font-display text-2xl font-bold text-[#16263E] mb-5">
-                                Alur Sederhana untuk Seluruh Peran Sekolah
+                    {/* Band 2: Clean Warm Cream Section for Role Flow Cards */}
+                    <section className="flex-1 bg-[#FBF8F1] py-10 sm:py-12">
+                        <div className="max-w-6xl mx-auto px-4 sm:px-6 relative">
+                            <SparkleAccent className="hidden lg:block w-5 h-5 text-[#F0B44C] absolute top-11 -right-2" />
+                            <SparkleAccent className="hidden lg:block w-5 h-5 text-[#F0B44C] absolute -bottom-2 -left-1" />
+                            <SparkleAccent className="hidden lg:block w-3 h-3 text-[#F4CA74] absolute -bottom-5 left-4" />
+
+                            <h2 className="font-display text-2xl font-bold text-[#16263E] mb-5 inline-flex items-center">
+                                <span>Alur Sederhana untuk Seluruh Peran Sekolah</span>
+                                <PenguinFootprintsAccent />
                             </h2>
+
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                                <div className="lp-sheet rounded-2xl p-5 space-y-2">
-                                    <div className="w-10 h-10 rounded-xl bg-[#FCE7E1] text-[#D84A2A] grid place-items-center">
-                                        <IconBook className="w-5 h-5" />
+                                <div className="lp-role-peach rounded-3xl p-5 space-y-2.5">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="w-10 h-10 rounded-xl bg-white/80 text-[#E86441] grid place-items-center border border-[#F2C4B5]">
+                                            <IconBook className="w-5 h-5" />
+                                        </div>
+                                        <img
+                                            src="/images/role-student.png"
+                                            alt="Ilustrasi Siswa Penguin"
+                                            className="w-16 h-16 object-contain -mt-2"
+                                        />
                                     </div>
                                     <h3 className="font-display text-lg font-bold text-[#16263E]">
                                         Siswa & Tamu
                                     </h3>
-                                    <p className="text-xs text-[#43546D] leading-relaxed">
-                                        Langsung bermain 6 topik Kelas 1–6 tanpa akun, atau masukkan 4 digit Kode Kelas agar
-                                        skor otomatis tercatat.
+                                    <p className="text-xs font-semibold text-[#3C4B62] leading-relaxed">
+                                        Langsung bermain 6 topik Kelas 1–6 tanpa akun, atau masukkan 4 digit Kode
+                                        Kelas agar skor otomatis tercatat.
                                     </p>
                                 </div>
 
-                                <div className="lp-sheet rounded-2xl p-5 space-y-2">
-                                    <div className="w-10 h-10 rounded-xl bg-[#E6F4EE] text-[#157A58] grid place-items-center">
-                                        <IconPuzzle className="w-5 h-5" />
+                                <div className="lp-role-mint rounded-3xl p-5 space-y-2.5">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="w-10 h-10 rounded-xl bg-white/80 text-[#157A58] grid place-items-center border border-[#B2E1D1]">
+                                            <IconPuzzle className="w-5 h-5" />
+                                        </div>
+                                        <img
+                                            src="/images/role-teacher.png"
+                                            alt="Ilustrasi Guru Penguin"
+                                            className="w-16 h-16 object-contain -mt-2"
+                                        />
                                     </div>
-                                    <h3 className="font-display text-lg font-bold text-[#16263E]">Guru Bahasa Inggris</h3>
-                                    <p className="text-xs text-[#43546D] leading-relaxed">
-                                        Kelola kelas, buat soal Tebak Kosakata & Susun Kalimat, luncurkan sesi kelas, dan
-                                        bagikan akun Wali Murid.
+                                    <h3 className="font-display text-lg font-bold text-[#16263E]">
+                                        Guru Bahasa Inggris
+                                    </h3>
+                                    <p className="text-xs font-semibold text-[#3C4B62] leading-relaxed">
+                                        Kelola kelas, buat soal Tebak Kosakata & Susun Kalimat, luncurkan sesi
+                                        kelas, dan bagikan akun Wali Murid.
                                     </p>
                                 </div>
 
-                                <div className="lp-sheet rounded-2xl p-5 space-y-2">
-                                    <div className="w-10 h-10 rounded-xl bg-[#EEF3EC] text-[#16263E] grid place-items-center">
-                                        <IconUsers className="w-5 h-5" />
+                                <div className="lp-role-lavender rounded-3xl p-5 space-y-2.5">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="w-10 h-10 rounded-xl bg-white/80 text-[#5D53B5] grid place-items-center border border-[#CBC5F3]">
+                                            <IconUsers className="w-5 h-5" />
+                                        </div>
+                                        <img
+                                            src="/images/role-parent.png"
+                                            alt="Ilustrasi Wali Murid Penguin"
+                                            className="w-16 h-16 object-contain -mt-2"
+                                        />
                                     </div>
                                     <h3 className="font-display text-lg font-bold text-[#16263E]">Wali Murid</h3>
-                                    <p className="text-xs text-[#43546D] leading-relaxed">
-                                        Pantau ketepatan Bahasa Inggris anak, peringkat kelas, serta dengarkan kembali
-                                        kalimat yang dipelajari anak.
+                                    <p className="text-xs font-semibold text-[#3C4B62] leading-relaxed">
+                                        Pantau ketepatan Bahasa Inggris anak, peringkat kelas, serta dengarkan
+                                        kembali kalimat yang dipelajari anak.
                                     </p>
                                 </div>
 
-                                <div className="lp-sheet rounded-2xl p-5 space-y-2">
-                                    <div className="w-10 h-10 rounded-xl bg-[#FEF4DC] text-[#8A5A19] grid place-items-center">
-                                        <IconSchool className="w-5 h-5" />
+                                <div className="lp-role-butter rounded-3xl p-5 space-y-2.5">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="w-10 h-10 rounded-xl bg-white/80 text-[#C58714] grid place-items-center border border-[#F1D593]">
+                                            <IconSchool className="w-5 h-5" />
+                                        </div>
+                                        <img
+                                            src="/images/role-school.png"
+                                            alt="Ilustrasi Sekolah"
+                                            className="w-16 h-16 object-contain -mt-2"
+                                        />
                                     </div>
                                     <h3 className="font-display text-lg font-bold text-[#16263E]">
                                         Sekolah & Admin
                                     </h3>
-                                    <p className="text-xs text-[#43546D] leading-relaxed">
-                                        Akun sekolah mengelola guru dan memantau kelas; Admin Platform mengatur masa aktif
-                                        langganan sekolah.
+                                    <p className="text-xs font-semibold text-[#3C4B62] leading-relaxed">
+                                        Akun sekolah mengelola guru dan memantau kelas; Admin Platform mengatur masa
+                                        aktif langganan sekolah.
                                     </p>
                                 </div>
                             </div>
-                        </section>
-                    </main>
+                        </div>
+                    </section>
 
-                    <footer className="border-t border-[#DDD4C0] bg-[#EEF3EC] py-4">
-                        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#43546D]">
+                    <footer className="relative z-10 border-t border-[#E6DFCE] bg-[#F4F0E6] py-4">
+                        <div className="max-w-6xl mx-auto px-4 sm:px-6 relative flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#43546D]">
                             <span>LinguaPlay · Interactive English Learning Game (React + Laravel)</span>
                             <span>Dioptimalkan untuk Chrome, Edge, dan browser berbasis Chromium (Web Speech API)</span>
+
+                            <button
+                                type="button"
+                                onClick={() => playPenguinVoice('bye', { force: true })}
+                                title="Ketuk si penguin kecil!"
+                                aria-label="Suara dadah penguin kecil"
+                                className="hidden sm:block w-20 h-auto absolute right-6 -top-11 cursor-pointer bg-transparent border-0 p-0 hover:-translate-y-0.5 transition"
+                            >
+                                <img
+                                    src="/images/penguin-peek.png"
+                                    alt=""
+                                    className="w-full h-auto select-none drop-shadow-xs"
+                                />
+                            </button>
                         </div>
                     </footer>
                 </div>
