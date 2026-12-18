@@ -1,0 +1,158 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../views/**/*.blade.php';
+@source '../js/**/*.{js,jsx}';
+
+@theme {
+    --font-display: 'Fredoka', ui-sans-serif, system-ui, sans-serif;
+    --font-sans: 'Nunito', ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+    --lp-paper: #FBF8F1;
+    --lp-desk: #EEF3EC;
+    --lp-surface: #FFFFFF;
+    --lp-ink: #16263E;
+    --lp-muted: #43546D;
+    --lp-border: #D8D0BE;
+    --lp-coral: #D84A2A;
+    --lp-emerald: #157A58;
+    --lp-marigold: #E09F1F;
+    color-scheme: light;
+}
+
+html {
+    font-family: var(--font-sans);
+    background-color: var(--lp-paper);
+    color: var(--lp-ink);
+    caret-color: var(--lp-coral);
+    scroll-behavior: smooth;
+}
+
+::selection {
+    background-color: #FCE3D9;
+    color: #16263E;
+}
+
+:focus-visible {
+    outline: 2.5px solid var(--lp-coral);
+    outline-offset: 3px;
+}
+
+::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+::-webkit-scrollbar-track {
+    background: #F2EDE1;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #BEB49E;
+    border-radius: 999px;
+    border: 2px solid #F2EDE1;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #8D826B;
+}
+
+.font-display {
+    font-family: var(--font-display);
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+.lp-sheet {
+    background-color: #FFFFFF;
+    border: 1.5px solid #DDD4C0;
+    box-shadow: 0 8px 22px rgba(22, 38, 62, 0.07), 0 2px 5px rgba(22, 38, 62, 0.04);
+}
+
+.lp-tile {
+    background-color: #FFFFFF;
+    border: 2px solid #D5CBB6;
+    box-shadow: 0 5px 12px rgba(22, 38, 62, 0.08), 0 2px 3px rgba(22, 38, 62, 0.05);
+    transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+        background-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lp-tile:hover:not(:disabled) {
+    transform: translateY(-2px);
+    border-color: #16263E;
+    box-shadow: 0 9px 18px rgba(22, 38, 62, 0.11), 0 3px 6px rgba(22, 38, 62, 0.06);
+}
+
+.lp-tile:active:not(:disabled) {
+    transform: translateY(1px);
+    box-shadow: 0 2px 5px rgba(22, 38, 62, 0.08);
+}
+
+.lp-btn-primary {
+    background-color: #D84A2A;
+    color: #FFFFFF;
+    box-shadow: 0 6px 16px rgba(216, 74, 42, 0.24), 0 2px 4px rgba(22, 38, 62, 0.08);
+    transition: transform 170ms cubic-bezier(0.16, 1, 0.3, 1),
+        background-color 170ms cubic-bezier(0.16, 1, 0.3, 1),
+        box-shadow 170ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lp-btn-primary:hover:not(:disabled) {
+    background-color: #C23E20;
+    transform: translateY(-1.5px);
+    box-shadow: 0 9px 20px rgba(216, 74, 42, 0.28), 0 3px 6px rgba(22, 38, 62, 0.10);
+}
+
+.lp-btn-primary:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+.lp-btn-ink {
+    background-color: #16263E;
+    color: #FFFFFF;
+    box-shadow: 0 6px 16px rgba(22, 38, 62, 0.18), 0 2px 4px rgba(22, 38, 62, 0.08);
+    transition: transform 170ms cubic-bezier(0.16, 1, 0.3, 1),
+        background-color 170ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.lp-btn-ink:hover:not(:disabled) {
+    background-color: #213758;
+    transform: translateY(-1.5px);
+}
+
+.lp-notebook-grid {
+    background-image: radial-gradient(rgba(22, 38, 62, 0.09) 1.1px, transparent 1.1px);
+    background-size: 22px 22px;
+}
+
+@keyframes lpPopIn {
+    0% {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.lp-pop {
+    animation: lpPopIn 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lp-pop,
+    .lp-tile,
+    .lp-btn-primary,
+    .lp-btn-ink {
+        animation: none !important;
+        transition: none !important;
+    }
+}
