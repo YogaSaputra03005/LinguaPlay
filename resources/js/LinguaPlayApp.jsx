@@ -89,11 +89,16 @@ const GREETING_CAPTIONS = [
     'Yuk, kita belajar Bahasa Inggris!',
 ];
 
+const PENGUIN_ACTIONS = [
+    { id: 'greet', label: 'Sapa', voice: 'welcome', caption: 'Halo teman-teman!' },
+    { id: 'encourage', label: 'Semangat', voice: 'encourage', caption: 'Kamu pasti bisa!' },
+    { id: 'bye', label: 'Dadah', voice: 'bye', caption: 'Dadah! Sampai jumpa!' },
+];
+
 function MiniSentenceWorkbench() {
     const [picked, setPicked] = useState(['English', 'is']);
-    const [mascotCheering, setMascotCheering] = useState(false);
-    const [isGreeting, setIsGreeting] = useState(false);
-    const [captionIndex, setCaptionIndex] = useState(-1);
+    const [mascotMode, setMascotMode] = useState('greet'); // 'idle' | 'greet' | 'encourage' | 'bye'
+    const [captionIndex, setCaptionIndex] = useState(0);
     const [audioNeedsTap, setAudioNeedsTap] = useState(false);
     const [useStaticMascot, setUseStaticMascot] = useState(() => {
         if (typeof window !== 'undefined' && window.matchMedia) {
@@ -101,55 +106,84 @@ function MiniSentenceWorkbench() {
         }
         return false;
     });
-    const videoRef = useRef(null);
+
+    const idleVideoRef = useRef(null);
+    const greetVideoRef = useRef(null);
+    const encourageVideoRef = useRef(null);
+    const byeVideoRef = useRef(null);
     const hasAutoStartedRef = useRef(false);
+    const tapCycleRef = useRef(0);
+
     const remaining = DEMO_SHUFFLED.filter((w) => !picked.includes(w));
     const completed = picked.join(' ') === DEMO_SENTENCE.join(' ');
 
-    const startGreetingShow = ({ fromUserClick = false } = {}) => {
-        const video = videoRef.current;
-        setIsGreeting(true);
-        setCaptionIndex(0);
+    const getVideoRef = (mode) => {
+        if (mode === 'greet') return greetVideoRef.current;
+        if (mode === 'encourage') return encourageVideoRef.current;
+        if (mode === 'bye') return byeVideoRef.current;
+        return idleVideoRef.current;
+    };
 
+    const playMascotAnimation = (mode, { fromUserClick = false, withVoice = true } = {}) => {
+        const action = PENGUIN_ACTIONS.find((a) => a.id === mode);
+        setMascotMode(mode);
+        if (mode === 'greet') {
+            setCaptionIndex(0);
+        }
+
+        // Pause other one-shot videos so only active action + background idle run cleanly
+        ['greet', 'encourage', 'bye'].forEach((other) => {
+            if (other !== mode) {
+                const otherEl = getVideoRef(other);
+                if (otherEl && !otherEl.paused) {
+                    try {
+                        otherEl.pause();
+                    } catch {
+                        // ignore
+                    }
+                }
+            }
+        });
+
+        const video = getVideoRef(mode);
         if (video && !useStaticMascot) {
             try {
-                if (fromUserClick || video.ended || video.currentTime > 0.35) {
+                if (fromUserClick || mode !== 'greet' || video.ended || video.currentTime > 0.35) {
                     video.currentTime = 0;
                 }
-                if (video.paused) {
-                    const vp = video.play();
-                    if (vp && typeof vp.catch === 'function') {
-                        vp.catch(() => {});
-                    }
+                const vp = video.play();
+                if (vp && typeof vp.catch === 'function') {
+                    vp.catch(() => {});
                 }
             } catch {
                 // fallback silently
             }
         }
 
-        playPenguinVoice('welcome', { force: fromUserClick }).then((played) => {
-            if (played) {
-                setAudioNeedsTap(false);
-            } else if (!fromUserClick && getSoundEnabled()) {
-                setAudioNeedsTap(true);
-            }
-        });
+        if (withVoice && action) {
+            playPenguinVoice(action.voice, { force: fromUserClick }).then((played) => {
+                if (played) {
+                    setAudioNeedsTap(false);
+                } else if (!fromUserClick && mode === 'greet' && getSoundEnabled()) {
+                    setAudioNeedsTap(true);
+                }
+            });
+        }
     };
 
-    const handleVideoCanPlay = () => {
+    const handleGreetCanPlay = () => {
         if (hasAutoStartedRef.current) {
             return;
         }
         hasAutoStartedRef.current = true;
-        startGreetingShow({ fromUserClick: false });
+        playMascotAnimation('greet', { fromUserClick: false, withVoice: true });
     };
 
     useEffect(() => {
-        // Fallback auto-start if static mode or video already cached before onCanPlay attaches
         const timer = setTimeout(() => {
             if (!hasAutoStartedRef.current) {
                 hasAutoStartedRef.current = true;
-                startGreetingShow({ fromUserClick: false });
+                playMascotAnimation('greet', { fromUserClick: false, withVoice: true });
             }
         }, 120);
         return () => {
@@ -158,8 +192,11 @@ function MiniSentenceWorkbench() {
         };
     }, []);
 
-    const handleVideoTimeUpdate = () => {
-        const video = videoRef.current;
+    const handleGreetTimeUpdate = () => {
+        if (mascotMode !== 'greet') {
+            return;
+        }
+        const video = greetVideoRef.current;
         if (!video) {
             return;
         }
@@ -168,14 +205,33 @@ function MiniSentenceWorkbench() {
         setCaptionIndex((prev) => (prev === nextIdx ? prev : nextIdx));
     };
 
-    const handleVideoEnded = () => {
-        setIsGreeting(false);
-        setCaptionIndex(-1);
+    const handleActionEnded = (endedMode) => {
+        setMascotMode((current) => (current === endedMode ? 'idle' : current));
+        if (endedMode === 'greet') {
+            setCaptionIndex(-1);
+        }
+        // Ensure calm blinking idle loop is actively running
+        const idleEl = idleVideoRef.current;
+        if (idleEl && idleEl.paused) {
+            idleEl.play().catch(() => {});
+        }
     };
 
-    const greetFromPenguin = () => {
+    const triggerAction = (mode) => {
         unlockAudioFromGesture();
-        startGreetingShow({ fromUserClick: true });
+        playMascotAnimation(mode, { fromUserClick: true, withVoice: true });
+    };
+
+    const handleMascotTap = () => {
+        unlockAudioFromGesture();
+        if (audioNeedsTap) {
+            playMascotAnimation('greet', { fromUserClick: true, withVoice: true });
+            return;
+        }
+        const order = ['encourage', 'bye', 'greet'];
+        const nextMode = order[tapCycleRef.current % order.length];
+        tapCycleRef.current += 1;
+        playMascotAnimation(nextMode, { fromUserClick: true, withVoice: true });
     };
 
     const tapWord = (word) => {
@@ -187,34 +243,33 @@ function MiniSentenceWorkbench() {
             setTimeout(() => {
                 playPenguinSound('happy');
                 playChime('correct');
+                playMascotAnimation('encourage', { fromUserClick: false, withVoice: false });
                 speakPenguin(['Yay! Great job!', 'English is fun to learn!']);
-                setMascotCheering(true);
-                setTimeout(() => setMascotCheering(false), 1500);
             }, 260);
         }
     };
 
+    const isSpeakingAction = mascotMode !== 'idle';
     const bubbleText = completed
         ? 'Yay! Hebat sekali! "English is fun to learn!"'
-        : isGreeting && captionIndex >= 0
+        : mascotMode === 'greet' && captionIndex >= 0
           ? GREETING_CAPTIONS[captionIndex]
-          : 'Halo! Ayo Belajar Bahasa Inggris Sambil Bermain!';
+          : mascotMode === 'encourage'
+            ? 'Kamu pasti bisa! Ayo coba terus!'
+            : mascotMode === 'bye'
+              ? 'Dadah! Sampai jumpa lagi ya!'
+              : 'Halo! Ayo Belajar Bahasa Inggris Sambil Bermain!';
 
     return (
-        <div className="relative pt-14 sm:pt-16">
+        <div className="relative pt-16 sm:pt-[72px]">
             {/* Speech bubble sits cleanly ABOVE the white card so it NEVER overlaps the card title */}
-            <button
-                type="button"
-                onClick={greetFromPenguin}
-                title="Ketuk untuk memutar ulang sapaan Maskot Penguin"
-                className="absolute top-0 left-24 sm:left-28 z-30 bg-white border-2 border-[#E2D9C5] hover:border-[#F1934B] rounded-2xl px-4 py-2 shadow-md max-w-[270px] text-left cursor-pointer transition"
-            >
+            <div className="absolute -top-1 left-24 sm:left-28 z-30 bg-white border-2 border-[#E2D9C5] rounded-2xl px-3.5 py-2 shadow-md max-w-[290px]">
                 <span
                     aria-hidden="true"
-                    className="absolute -left-2 bottom-2.5 w-3.5 h-3.5 bg-white border-l-2 border-b-2 border-[#E2D9C5] rotate-45"
+                    className="absolute -left-2 bottom-3 w-3.5 h-3.5 bg-white border-l-2 border-b-2 border-[#E2D9C5] rotate-45"
                 />
                 <p className="text-xs font-extrabold text-[#16263E] leading-snug relative flex items-center gap-1.5">
-                    {isGreeting && (
+                    {isSpeakingAction && (
                         <span
                             aria-hidden="true"
                             className="inline-block w-2 h-2 rounded-full bg-[#E86441] animate-pulse shrink-0"
@@ -222,45 +277,115 @@ function MiniSentenceWorkbench() {
                     )}
                     <span>{bubbleText}</span>
                 </p>
-                {audioNeedsTap && !completed && (
-                    <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-extrabold text-[#E86441]">
-                        <IconSpeaker className="w-3 h-3" />
-                        <span>Ketuk penguin untuk dengar suaranya</span>
-                    </span>
-                )}
-            </button>
 
-            {/* Animated transparent greeting penguin anchored firmly in place on the top-left corner */}
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 relative">
+                    {audioNeedsTap && !completed ? (
+                        <button
+                            type="button"
+                            onClick={() => triggerAction('greet')}
+                            className="inline-flex items-center gap-1 text-[10px] font-extrabold text-[#E86441] hover:underline cursor-pointer"
+                        >
+                            <IconSpeaker className="w-3 h-3" />
+                            <span>Ketuk untuk dengar suara</span>
+                        </button>
+                    ) : (
+                        PENGUIN_ACTIONS.map((act) => {
+                            const active = mascotMode === act.id;
+                            return (
+                                <button
+                                    key={act.id}
+                                    type="button"
+                                    onClick={() => triggerAction(act.id)}
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold transition cursor-pointer border ${
+                                        active
+                                            ? 'bg-[#E86441] text-white border-[#E86441]'
+                                            : 'bg-[#FFF7ED] text-[#43546D] border-[#EFE2CC] hover:border-[#E86441] hover:text-[#E86441]'
+                                    }`}
+                                >
+                                    {act.label}
+                                </button>
+                            );
+                        })
+                    )}
+                </div>
+            </div>
+
+            {/* Multi-animation transparent penguin anchored firmly in place (zero flicker layer stack) */}
             <button
                 type="button"
-                onClick={greetFromPenguin}
-                title="Ketuk untuk melihat & mendengar sapaan Maskot Penguin!"
+                onClick={handleMascotTap}
+                title="Ketuk Maskot Penguin untuk ganti ekspresi & suara!"
                 className="absolute -top-2 sm:-top-3 left-0 sm:-left-6 z-30 cursor-pointer bg-transparent border-0 p-0 focus-visible:rounded-2xl"
             >
                 {useStaticMascot ? (
                     <img
-                        src="/images/penguin-greet-poster.png"
+                        src="/images/penguin-greet-poster.png?v=clean"
                         alt="Maskot Penguin LinguaPlay"
                         className="w-24 sm:w-28 aspect-[3/4] object-contain select-none drop-shadow-[0_6px_12px_rgba(22,38,62,0.16)]"
                     />
                 ) : (
-                    <video
-                        ref={videoRef}
-                        src="/video/penguin-greet.webm?v=24fps"
-                        poster="/images/penguin-greet-poster.png"
-                        muted
-                        playsInline
-                        preload="auto"
-                        onCanPlay={handleVideoCanPlay}
-                        onPlay={() => setIsGreeting(true)}
-                        onTimeUpdate={handleVideoTimeUpdate}
-                        onEnded={handleVideoEnded}
-                        onError={() => setUseStaticMascot(true)}
-                        aria-label="Animasi Maskot Penguin LinguaPlay menyapa"
-                        className={`w-24 sm:w-28 aspect-[3/4] object-contain select-none pointer-events-none transform-gpu drop-shadow-[0_6px_12px_rgba(22,38,62,0.16)] transition-transform duration-300 ${
-                            mascotCheering ? 'scale-[1.03]' : 'scale-100'
-                        }`}
-                    />
+                    <div className="relative w-24 sm:w-28 aspect-[3/4] select-none pointer-events-none drop-shadow-[0_6px_12px_rgba(22,38,62,0.16)]">
+                        {/* Continuous blinking + calm breathing idle loop underneath */}
+                        <video
+                            ref={idleVideoRef}
+                            src="/video/penguin-idle.webm?v=1"
+                            poster="/images/penguin-greet-poster.png?v=clean"
+                            muted
+                            autoPlay
+                            loop
+                            playsInline
+                            preload="auto"
+                            onError={() => setUseStaticMascot(true)}
+                            aria-label="Maskot Penguin LinguaPlay berkedip"
+                            className={`absolute inset-0 w-full h-full object-contain transform-gpu transition-opacity duration-150 ${
+                                mascotMode === 'idle' ? 'opacity-100' : 'opacity-0'
+                            }`}
+                        />
+
+                        {/* Greeting wave + speech animation */}
+                        <video
+                            ref={greetVideoRef}
+                            src="/video/penguin-greet.webm?v=24fps-clean"
+                            muted
+                            playsInline
+                            preload="auto"
+                            onCanPlay={handleGreetCanPlay}
+                            onTimeUpdate={handleGreetTimeUpdate}
+                            onEnded={() => handleActionEnded('greet')}
+                            aria-label="Maskot Penguin menyapa"
+                            className={`absolute inset-0 w-full h-full object-contain transform-gpu transition-opacity duration-150 ${
+                                mascotMode === 'greet' ? 'opacity-100' : 'opacity-0'
+                            }`}
+                        />
+
+                        {/* Thumbs-up encouraging animation ("Kamu pasti bisa!") */}
+                        <video
+                            ref={encourageVideoRef}
+                            src="/video/penguin-encourage.webm?v=1"
+                            muted
+                            playsInline
+                            preload="auto"
+                            onEnded={() => handleActionEnded('encourage')}
+                            aria-label="Maskot Penguin memberi semangat"
+                            className={`absolute inset-0 w-full h-full object-contain transform-gpu transition-opacity duration-150 ${
+                                mascotMode === 'encourage' ? 'opacity-100' : 'opacity-0'
+                            }`}
+                        />
+
+                        {/* Cheerful goodbye wave animation ("Dadah!") */}
+                        <video
+                            ref={byeVideoRef}
+                            src="/video/penguin-bye.webm?v=1"
+                            muted
+                            playsInline
+                            preload="auto"
+                            onEnded={() => handleActionEnded('bye')}
+                            aria-label="Maskot Penguin melambaikan tangan"
+                            className={`absolute inset-0 w-full h-full object-contain transform-gpu transition-opacity duration-150 ${
+                                mascotMode === 'bye' ? 'opacity-100' : 'opacity-0'
+                            }`}
+                        />
+                    </div>
                 )}
             </button>
 

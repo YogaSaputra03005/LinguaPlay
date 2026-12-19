@@ -765,13 +765,31 @@ export default function GameArena({
                                 title="Ketuk maskot penguin!"
                                 className="cursor-pointer bg-transparent border-0 p-0 shrink-0"
                             >
-                                <img
-                                    src="/images/penguin-mascot.png"
-                                    alt="Maskot Penguin LinguaPlay"
-                                    className={`w-16 sm:w-20 h-auto ${
-                                        checkedState?.isCorrect ? 'lp-mascot-cheer' : 'lp-mascot-float'
-                                    }`}
-                                />
+                                <div className="relative w-16 sm:w-20 aspect-[3/4] select-none pointer-events-none drop-shadow-sm">
+                                    <video
+                                        src="/video/penguin-idle.webm?v=1"
+                                        poster="/images/penguin-greet-poster.png?v=clean"
+                                        muted
+                                        autoPlay
+                                        loop
+                                        playsInline
+                                        aria-label="Maskot Penguin LinguaPlay berkedip"
+                                        className={`absolute inset-0 w-full h-full object-contain transform-gpu transition-opacity duration-150 ${
+                                            checkedState ? 'opacity-0' : 'opacity-100'
+                                        }`}
+                                    />
+                                    <video
+                                        key={checkedState ? `enc-${qIndex}-${checkedState.isCorrect ? 'ok' : 'try'}` : 'enc-wait'}
+                                        src="/video/penguin-encourage.webm?v=1"
+                                        muted
+                                        autoPlay={!!checkedState}
+                                        playsInline
+                                        aria-label="Maskot Penguin memberi semangat"
+                                        className={`absolute inset-0 w-full h-full object-contain transform-gpu transition-opacity duration-150 ${
+                                            checkedState ? 'opacity-100' : 'opacity-0'
+                                        }`}
+                                    />
+                                </div>
                             </button>
                             <div className="relative bg-white/95 border-2 border-[#E2D9C5] rounded-2xl px-4 py-2.5 shadow-sm">
                                 <span
