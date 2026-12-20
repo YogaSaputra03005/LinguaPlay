@@ -8,6 +8,7 @@ use App\Models\Question;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\Unit;
+use App\Models\UnitMaterial;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -189,7 +190,7 @@ class SchoolController extends Controller
 
             $templates = Unit::whereNull('owner_id')
                 ->where('grade', $grade)
-                ->with('questions')
+                ->with(['questions', 'materials'])
                 ->get();
 
             foreach ($templates as $source) {
@@ -197,10 +198,14 @@ class SchoolController extends Controller
                     'owner_id' => $teacher->id,
                     'classroom_id' => null,
                     'grade' => $source->grade,
+                    'semester' => $source->semester ?? 1,
+                    'level' => $source->level ?? 'basic',
                     'title' => $source->title,
                     'subtitle' => $source->subtitle,
                     'theme_color' => $source->theme_color,
                     'icon_key' => $source->icon_key,
+                    'video_url' => $source->video_url,
+                    'summary_notes' => $source->summary_notes,
                     'sort_order' => $source->sort_order,
                     'is_locked' => false,
                 ]);
@@ -215,6 +220,17 @@ class SchoolController extends Controller
                         'options' => $q->options,
                         'illustration_key' => $q->illustration_key,
                         'sort_order' => $q->sort_order,
+                    ]);
+                }
+
+                foreach ($source->materials as $m) {
+                    UnitMaterial::create([
+                        'unit_id' => $copy->id,
+                        'title' => $m->title,
+                        'material_type' => $m->material_type,
+                        'content' => $m->content,
+                        'file_url' => $m->file_url,
+                        'sort_order' => $m->sort_order,
                     ]);
                 }
             }

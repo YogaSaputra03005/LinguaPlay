@@ -202,10 +202,93 @@ html {
     filter: drop-shadow(0 12px 16px rgba(22, 38, 62, 0.22));
 }
 
+@keyframes lpFloatPoints {
+    0% {
+        opacity: 0;
+        transform: translateY(10px) scale(0.86);
+    }
+    20% {
+        opacity: 1;
+        transform: translateY(-4px) scale(1.06);
+    }
+    80% {
+        opacity: 1;
+        transform: translateY(-16px) scale(1);
+    }
+    100% {
+        opacity: 0;
+        transform: translateY(-24px) scale(0.96);
+    }
+}
+
+@keyframes lpStarBurst {
+    0% {
+        opacity: 0;
+        transform: scale(0.35) rotate(-18deg);
+    }
+    65% {
+        opacity: 1;
+        transform: scale(1.16) rotate(5deg);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1) rotate(0deg);
+    }
+}
+
+@keyframes lpConfettiDrop {
+    0% {
+        opacity: 1;
+        transform: translate3d(0, -10px, 0) rotate(0deg) scale(0.9);
+    }
+    100% {
+        opacity: 0;
+        transform: translate3d(var(--lp-cx, 18px), 54px, 0) rotate(var(--lp-cr, 170deg)) scale(0.75);
+    }
+}
+
+@keyframes lpSoundWave {
+    0% {
+        box-shadow: 0 0 0 0 rgba(232, 100, 65, 0.35);
+    }
+    75% {
+        box-shadow: 0 0 0 11px rgba(232, 100, 65, 0);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(232, 100, 65, 0);
+    }
+}
+
+.lp-float-points {
+    animation: lpFloatPoints 1250ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lp-star-pop {
+    animation: lpStarBurst 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.lp-confetti-dot {
+    animation: lpConfettiDrop 980ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.lp-sound-ring {
+    animation: lpSoundWave 1.15s cubic-bezier(0.16, 1, 0.3, 1) 2;
+}
+
+.lp-magnetic-tray {
+    background-color: #F7FAFD;
+    background-image: radial-gradient(rgba(69, 135, 238, 0.12) 1.25px, transparent 1.25px);
+    background-size: 18px 18px;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .lp-pop,
     .lp-mascot-float,
     .lp-mascot-cheer,
+    .lp-float-points,
+    .lp-star-pop,
+    .lp-confetti-dot,
+    .lp-sound-ring,
     .lp-tile,
     .lp-btn-primary,
     .lp-btn-ink {

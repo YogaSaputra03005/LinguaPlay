@@ -11,10 +11,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'owner_id',
     'classroom_id',
     'grade',
+    'semester',
+    'level',
     'title',
     'subtitle',
     'theme_color',
     'icon_key',
+    'video_url',
+    'summary_notes',
     'sort_order',
     'is_locked',
 ])]
@@ -29,6 +33,7 @@ class Unit extends Model
             'owner_id' => 'integer',
             'classroom_id' => 'integer',
             'grade' => 'integer',
+            'semester' => 'integer',
             'sort_order' => 'integer',
             'is_locked' => 'boolean',
         ];
@@ -47,5 +52,10 @@ class Unit extends Model
     public function questions(): HasMany
     {
         return $this->hasMany(Question::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    public function materials(): HasMany
+    {
+        return $this->hasMany(UnitMaterial::class)->orderBy('sort_order')->orderBy('id');
     }
 }

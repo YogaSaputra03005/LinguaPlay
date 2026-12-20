@@ -239,7 +239,12 @@ export function TempCredentialModal({ info, onClose, onNotify }) {
 
     return (
         <div className="fixed inset-0 z-50 bg-[#16263E]/55 flex items-center justify-center p-4">
-            <div className="lp-sheet rounded-3xl p-6 w-full max-w-lg max-h-[85vh] overflow-y-auto lp-pop">
+            <div
+                role="dialog"
+                aria-modal="true"
+                data-no-esc="true"
+                className="lp-sheet rounded-3xl p-6 w-full max-w-lg max-h-[85vh] overflow-y-auto lp-pop"
+            >
                 <h2 className="font-display text-2xl font-bold text-[#16263E]">{info.title || 'Kata Sandi Sementara'}</h2>
                 <p className="text-sm text-[#43546D] mt-1">
                     Simpan atau bagikan kredensial ini sekarang. Kata sandi sementara hanya ditampilkan satu kali.
@@ -342,6 +347,10 @@ export function AdminDashboard({ auth, onLogout, onUserUpdated, onGoHome, onNoti
     const [schools, setSchools] = useState([]);
     const [loading, setLoading] = useState(true);
     const [filter, setFilter] = useState('all');
+    const [searchQuery, setSearchQuery] = useState('');
+    const [customSchoolId, setCustomSchoolId] = useState(null);
+    const [customAmount, setCustomAmount] = useState('3');
+    const [customUnit, setCustomUnit] = useState('months');
     const [createOpen, setCreateOpen] = useState(false);
 
     const [schoolName, setSchoolName] = useState('');
@@ -447,17 +456,55 @@ export function AdminDashboard({ auth, onLogout, onUserUpdated, onGoHome, onNoti
         }
     };
 
+    const applyCustomDuration = async (school) => {
+        const amount = parseInt(customAmount, 10);
+        if (!amount || amount <= 0) {
+            onNotify?.('Masukkan jumlah durasi yang valid.');
+            return;
+        }
+        const base =
+            school.subscription_until && new Date(school.subscription_until) > new Date()
+                ? new Date(school.subscription_until)
+                : new Date();
+        if (customUnit === 'days') {
+            base.setDate(base.getDate() + amount);
+        } else if (customUnit === 'years') {
+            base.setFullYear(base.getFullYear() + amount);
+        } else {
+            base.setMonth(base.getMonth() + amount);
+        }
+        const until = base.toISOString().slice(0, 10);
+
+        try {
+            await apiAdminUpdateSchool(school.id, {
+                subscription_status: 'active',
+                subscription_until: until,
+            });
+            setCustomSchoolId(null);
+            onNotify?.(`Langganan ${school.name} diperpanjang sampai ${until}.`);
+            await loadSchools();
+        } catch (err) {
+            onNotify?.(err.message);
+        }
+    };
+
     const visibleSchools = schools.filter((s) => {
-        if (filter === 'active') {
-            return s.is_active;
+        const matchesStatus =
+            filter === 'active'
+                ? s.is_active
+                : filter === 'inactive'
+                  ? s.subscription_status === 'inactive'
+                  : filter === 'expired'
+                    ? !s.is_active && s.subscription_status !== 'inactive'
+                    : true;
+        if (!matchesStatus) {
+            return false;
         }
-        if (filter === 'inactive') {
-            return s.subscription_status === 'inactive';
+        if (!searchQuery.trim()) {
+            return true;
         }
-        if (filter === 'expired') {
-            return !s.is_active && s.subscription_status !== 'inactive';
-        }
-        return true;
+        const hay = `${s.name} ${s.account_name || ''} ${s.account_email || ''}`.toLowerCase();
+        return hay.includes(searchQuery.trim().toLowerCase());
     });
 
     return (
@@ -572,26 +619,36 @@ export function AdminDashboard({ auth, onLogout, onUserUpdated, onGoHome, onNoti
                     </form>
                 )}
 
-                <div className="flex flex-wrap gap-2">
-                    {[
-                        ['all', 'Semua Sekolah'],
-                        ['active', 'Aktif'],
-                        ['inactive', 'Belum Aktif'],
-                        ['expired', 'Habis'],
-                    ].map(([key, label]) => (
-                        <button
-                            key={key}
-                            type="button"
-                            onClick={() => setFilter(key)}
-                            className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border cursor-pointer ${
-                                filter === key
-                                    ? 'bg-[#16263E] text-white border-[#16263E]'
-                                    : 'bg-white text-[#16263E] border-[#D5CBB6]'
-                            }`}
-                        >
-                            {label}
-                        </button>
-                    ))}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap gap-2">
+                        {[
+                            ['all', 'Semua Sekolah'],
+                            ['active', 'Aktif'],
+                            ['inactive', 'Belum Aktif'],
+                            ['expired', 'Habis'],
+                        ].map(([key, label]) => (
+                            <button
+                                key={key}
+                                type="button"
+                                onClick={() => setFilter(key)}
+                                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border cursor-pointer ${
+                                    filter === key
+                                        ? 'bg-[#16263E] text-white border-[#16263E]'
+                                        : 'bg-white text-[#16263E] border-[#D5CBB6]'
+                                }`}
+                            >
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <input
+                        type="search"
+                        placeholder="Cari nama sekolah atau email..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="w-full sm:w-64 px-3.5 py-2 rounded-xl bg-white border border-[#D5CBB6] text-xs font-bold text-[#16263E]"
+                    />
                 </div>
 
                 {loading ? (
@@ -646,6 +703,15 @@ export function AdminDashboard({ auth, onLogout, onUserUpdated, onGoHome, onNoti
                                     >
                                         +1 Tahun
                                     </button>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setCustomSchoolId((cur) => (cur === school.id ? null : school.id))
+                                        }
+                                        className="lp-tile px-3 py-2 rounded-xl text-xs font-extrabold text-[#16263E] cursor-pointer"
+                                    >
+                                        Durasi Kustom
+                                    </button>
                                     {school.is_active && (
                                         <button
                                             type="button"
@@ -674,6 +740,36 @@ export function AdminDashboard({ auth, onLogout, onUserUpdated, onGoHome, onNoti
                                         </button>
                                     )}
                                 </div>
+
+                                {customSchoolId === school.id && (
+                                    <div className="w-full pt-3 mt-2 border-t border-[#EFE8D8] flex flex-wrap items-center justify-end gap-2">
+                                        <span className="text-xs font-bold text-[#43546D]">Tambah Durasi:</span>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            max="3650"
+                                            value={customAmount}
+                                            onChange={(e) => setCustomAmount(e.target.value)}
+                                            className="w-20 px-2.5 py-1.5 rounded-lg bg-[#FBF8F1] border border-[#D5CBB6] text-xs font-extrabold tabular-nums"
+                                        />
+                                        <select
+                                            value={customUnit}
+                                            onChange={(e) => setCustomUnit(e.target.value)}
+                                            className="px-2.5 py-1.5 rounded-lg bg-[#FBF8F1] border border-[#D5CBB6] text-xs font-extrabold"
+                                        >
+                                            <option value="days">Hari</option>
+                                            <option value="months">Bulan</option>
+                                            <option value="years">Tahun</option>
+                                        </select>
+                                        <button
+                                            type="button"
+                                            onClick={() => applyCustomDuration(school)}
+                                            className="lp-btn-primary px-3.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer"
+                                        >
+                                            Terapkan
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         ))}
                     </div>
@@ -688,6 +784,8 @@ export function AdminDashboard({ auth, onLogout, onUserUpdated, onGoHome, onNoti
 export function SchoolDashboard({ auth, onLogout, onUserUpdated, onGoHome, onNotify }) {
     const [data, setData] = useState(null);
     const [tab, setTab] = useState('teachers');
+    const [classGradeFilter, setClassGradeFilter] = useState(0);
+    const [classSearch, setClassSearch] = useState('');
     const [addOpen, setAddOpen] = useState(false);
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
@@ -770,46 +868,95 @@ export function SchoolDashboard({ auth, onLogout, onUserUpdated, onGoHome, onNot
                 </div>
 
                 {data && (
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-3.5">
-                        {[
-                            ['Guru', data.stats.teachers, 'text-[#16263E]'],
-                            ['Kelas', data.stats.classrooms, 'text-[#16263E]'],
-                            ['Siswa', data.stats.students, 'text-[#16263E]'],
-                            ['Sesi Main', data.stats.sessions, 'text-[#D84A2A]'],
-                            ['Ketepatan', data.stats.accuracy !== null ? `${data.stats.accuracy}%` : '-', 'text-[#157A58]'],
-                        ].map(([label, val, color]) => (
-                            <div key={label} className="lp-sheet rounded-2xl p-4">
-                                <div className={`font-display text-2xl font-bold tabular-nums ${color}`}>{val}</div>
-                                <div className="text-xs font-bold text-[#43546D]">{label}</div>
+                    <>
+                        <div className="grid grid-cols-2 sm:grid-cols-6 gap-3.5">
+                            {[
+                                ['Guru', data.stats.teachers, 'text-[#16263E]'],
+                                ['Kelas', data.stats.classrooms, 'text-[#16263E]'],
+                                ['Siswa', data.stats.students, 'text-[#16263E]'],
+                                ['Total Sesi', data.stats.sessions, 'text-[#D84A2A]'],
+                                ['Sesi Bulan Ini', data.stats.sessions_this_month ?? 0, 'text-[#2563EB]'],
+                                [
+                                    'Ketepatan',
+                                    data.stats.accuracy !== null ? `${data.stats.accuracy}%` : '-',
+                                    'text-[#157A58]',
+                                ],
+                            ].map(([label, val, color]) => (
+                                <div key={label} className="lp-sheet rounded-2xl p-4">
+                                    <div className={`font-display text-2xl font-bold tabular-nums ${color}`}>{val}</div>
+                                    <div className="text-xs font-bold text-[#43546D]">{label}</div>
+                                </div>
+                            ))}
+                        </div>
+
+                        {Array.isArray(data.seven_days) && data.seven_days.length > 0 && (
+                            <div className="lp-sheet rounded-2xl p-5">
+                                <div className="flex items-center justify-between gap-2 mb-4">
+                                    <div>
+                                        <h2 className="font-display text-base sm:text-lg font-bold text-[#16263E]">
+                                            Aktivitas Sesi Belajar 7 Hari Terakhir
+                                        </h2>
+                                        <p className="text-xs text-[#43546D]">
+                                            Jumlah sesi permainan & latihan Bahasa Inggris yang tercatat di sekolah ini
+                                        </p>
+                                    </div>
+                                </div>
+                                {(() => {
+                                    const maxVal = Math.max(1, ...data.seven_days.map((d) => d.sessions || 0));
+                                    return (
+                                        <div className="grid grid-cols-7 gap-2.5 items-end h-28 pt-4">
+                                            {data.seven_days.map((d) => {
+                                                const pct = Math.max(10, Math.round(((d.sessions || 0) / maxVal) * 100));
+                                                return (
+                                                    <div
+                                                        key={d.date}
+                                                        className="flex flex-col items-center justify-end h-full gap-1.5"
+                                                    >
+                                                        <span className="text-[11px] font-extrabold text-[#16263E] tabular-nums">
+                                                            {d.sessions}
+                                                        </span>
+                                                        <div className="w-full max-w-[42px] bg-[#EFE9DA] rounded-xl h-16 flex items-end p-0.5">
+                                                            <div
+                                                                className={`w-full rounded-lg transition-all ${
+                                                                    d.sessions > 0 ? 'bg-[#EE724D]' : 'bg-[#D8D0BE]'
+                                                                }`}
+                                                                style={{ height: `${pct}%` }}
+                                                            />
+                                                        </div>
+                                                        <span className="text-[10px] font-bold text-[#64748B] tabular-nums">
+                                                            {d.label}
+                                                        </span>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    );
+                                })()}
                             </div>
-                        ))}
-                    </div>
+                        )}
+                    </>
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex gap-2">
-                        <button
-                            type="button"
-                            onClick={() => setTab('teachers')}
-                            className={`px-4 py-2 rounded-xl text-sm font-extrabold cursor-pointer ${
-                                tab === 'teachers'
-                                    ? 'bg-[#16263E] text-white'
-                                    : 'bg-white border border-[#D5CBB6] text-[#16263E]'
-                            }`}
-                        >
-                            Guru Pengajar
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setTab('classrooms')}
-                            className={`px-4 py-2 rounded-xl text-sm font-extrabold cursor-pointer ${
-                                tab === 'classrooms'
-                                    ? 'bg-[#16263E] text-white'
-                                    : 'bg-white border border-[#D5CBB6] text-[#16263E]'
-                            }`}
-                        >
-                            Pemantauan Kelas
-                        </button>
+                    <div className="flex flex-wrap gap-2">
+                        {[
+                            ['teachers', 'Guru Pengajar'],
+                            ['classrooms', 'Pemantauan Kelas'],
+                            ['recap', 'Rekap Sekolah'],
+                        ].map(([id, label]) => (
+                            <button
+                                key={id}
+                                type="button"
+                                onClick={() => setTab(id)}
+                                className={`px-4 py-2 rounded-xl text-sm font-extrabold cursor-pointer ${
+                                    tab === id
+                                        ? 'bg-[#16263E] text-white'
+                                        : 'bg-white border border-[#D5CBB6] text-[#16263E]'
+                                }`}
+                            >
+                                {label}
+                            </button>
+                        ))}
                     </div>
 
                     {tab === 'teachers' && schoolInfo?.is_active && (
@@ -956,47 +1103,132 @@ export function SchoolDashboard({ auth, onLogout, onUserUpdated, onGoHome, onNot
                 )}
 
                 {tab === 'classrooms' && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {(data?.classrooms || []).map((c) => (
-                            <div key={c.id} className="lp-sheet rounded-2xl p-5 space-y-3">
-                                <div className="flex items-start justify-between gap-3">
-                                    <div>
-                                        <h3 className="font-display text-xl font-bold text-[#16263E]">{c.name}</h3>
-                                        <p className="text-xs font-semibold text-[#43546D]">
-                                            Pengampu: {c.teacher_name} · Kode Kelas:{' '}
-                                            <strong className="text-[#16263E] tabular-nums">{c.class_code}</strong>
-                                        </p>
+                    <div className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex flex-wrap gap-1.5">
+                                {[0, 1, 2, 3, 4, 5, 6].map((g) => (
+                                    <button
+                                        key={g}
+                                        type="button"
+                                        onClick={() => setClassGradeFilter(g)}
+                                        className={`px-3 py-1.5 rounded-full text-xs font-extrabold border cursor-pointer ${
+                                            classGradeFilter === g
+                                                ? 'bg-[#EE724D] text-white border-[#EE724D]'
+                                                : 'bg-white text-[#16263E] border-[#D5CBB6]'
+                                        }`}
+                                    >
+                                        {g === 0 ? 'Semua Tingkat' : `Kelas ${g}`}
+                                    </button>
+                                ))}
+                            </div>
+                            <input
+                                type="search"
+                                placeholder="Cari kelas atau guru..."
+                                value={classSearch}
+                                onChange={(e) => setClassSearch(e.target.value)}
+                                className="w-full sm:w-60 px-3.5 py-2 rounded-xl bg-white border border-[#D5CBB6] text-xs font-bold"
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {(data?.classrooms || [])
+                                .filter((c) => (classGradeFilter === 0 ? true : Number(c.grade) === classGradeFilter))
+                                .filter((c) =>
+                                    !classSearch.trim()
+                                        ? true
+                                        : `${c.name} ${c.teacher_name || ''} ${c.class_code}`
+                                              .toLowerCase()
+                                              .includes(classSearch.trim().toLowerCase())
+                                )
+                                .map((c) => (
+                                    <div key={c.id} className="lp-sheet rounded-2xl p-5 space-y-3">
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div>
+                                                <h3 className="font-display text-xl font-bold text-[#16263E]">
+                                                    {c.name}
+                                                </h3>
+                                                <p className="text-xs font-semibold text-[#43546D]">
+                                                    Pengampu: {c.teacher_name} · Kode Kelas:{' '}
+                                                    <strong className="text-[#16263E] tabular-nums">
+                                                        {c.class_code}
+                                                    </strong>
+                                                </p>
+                                            </div>
+                                            {c.grade && (
+                                                <span className="px-2.5 py-1 rounded-full bg-[#EEF3EC] text-xs font-extrabold text-[#16263E] tabular-nums">
+                                                    Kelas {c.grade}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="flex items-center gap-4 text-xs font-extrabold text-[#43546D] tabular-nums">
+                                            <span>{c.students_count} Siswa</span>
+                                            <span>·</span>
+                                            <span>{c.sessions_count} Sesi</span>
+                                            <span>·</span>
+                                            <span className="text-[#157A58]">
+                                                Ketepatan: {c.accuracy !== null ? `${c.accuracy}%` : '-'}
+                                            </span>
+                                        </div>
+                                        {c.students?.length > 0 && (
+                                            <div className="pt-2 border-t border-[#EFE8D8] flex flex-wrap gap-1.5">
+                                                {c.students.map((s) => (
+                                                    <span
+                                                        key={s.id}
+                                                        className="px-2.5 py-1 rounded-lg bg-[#FBF8F1] border border-[#E3DAC6] text-xs font-bold text-[#16263E]"
+                                                    >
+                                                        {s.roll_number ? `${s.roll_number}. ` : ''}
+                                                        {s.name}
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
                                     </div>
-                                    {c.grade && (
-                                        <span className="px-2.5 py-1 rounded-full bg-[#EEF3EC] text-xs font-extrabold text-[#16263E] tabular-nums">
-                                            Kelas {c.grade}
-                                        </span>
-                                    )}
-                                </div>
-                                <div className="flex items-center gap-4 text-xs font-extrabold text-[#43546D] tabular-nums">
-                                    <span>{c.students_count} Siswa</span>
-                                    <span>·</span>
-                                    <span>{c.sessions_count} Sesi</span>
-                                    <span>·</span>
-                                    <span className="text-[#157A58]">
-                                        Ketepatan: {c.accuracy !== null ? `${c.accuracy}%` : '-'}
+                                ))}
+                        </div>
+                    </div>
+                )}
+
+                {tab === 'recap' && (
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lp-pop">
+                        <div className="lp-sheet rounded-2xl p-5 space-y-3">
+                            <h2 className="font-display text-lg font-bold text-[#16263E]">Rekap Keaktifan per Guru</h2>
+                            {(data?.teachers || []).map((t) => (
+                                <div
+                                    key={t.id}
+                                    className="p-3.5 rounded-xl bg-[#FBF8F1] border border-[#E3DAC6] flex items-center justify-between gap-3"
+                                >
+                                    <div>
+                                        <div className="font-display font-bold text-base text-[#16263E]">{t.name}</div>
+                                        <div className="text-xs text-[#43546D] tabular-nums">
+                                            {t.classrooms_count} Kelas · {t.students_count} Siswa · {t.units_count} Topik
+                                        </div>
+                                    </div>
+                                    <span className="px-3 py-1 rounded-full bg-[#16263E] text-white text-xs font-extrabold tabular-nums">
+                                        {t.sessions_count} Sesi
                                     </span>
                                 </div>
-                                {c.students?.length > 0 && (
-                                    <div className="pt-2 border-t border-[#EFE8D8] flex flex-wrap gap-1.5">
-                                        {c.students.map((s) => (
-                                            <span
-                                                key={s.id}
-                                                className="px-2.5 py-1 rounded-lg bg-[#FBF8F1] border border-[#E3DAC6] text-xs font-bold text-[#16263E]"
-                                            >
-                                                {s.roll_number ? `${s.roll_number}. ` : ''}
-                                                {s.name}
-                                            </span>
-                                        ))}
+                            ))}
+                        </div>
+
+                        <div className="lp-sheet rounded-2xl p-5 space-y-3">
+                            <h2 className="font-display text-lg font-bold text-[#16263E]">Rekap Ketepatan per Kelas</h2>
+                            {(data?.classrooms || []).map((c) => (
+                                <div
+                                    key={c.id}
+                                    className="p-3.5 rounded-xl bg-[#FBF8F1] border border-[#E3DAC6] flex items-center justify-between gap-3"
+                                >
+                                    <div>
+                                        <div className="font-display font-bold text-base text-[#16263E]">{c.name}</div>
+                                        <div className="text-xs text-[#43546D] tabular-nums">
+                                            {c.teacher_name} · {c.sessions_count} Sesi
+                                        </div>
                                     </div>
-                                )}
-                            </div>
-                        ))}
+                                    <span className="px-3 py-1 rounded-full bg-[#157A58] text-white text-xs font-extrabold tabular-nums">
+                                        {c.accuracy !== null ? `${c.accuracy}%` : 'Belum main'}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 )}
             </main>
@@ -1058,7 +1290,7 @@ export function ParentDashboard({ auth, onLogout, onUserUpdated, onGoHome, onNot
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-3.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
                             <div className="lp-sheet rounded-2xl p-4">
                                 <div className="font-display text-2xl font-bold text-[#16263E] tabular-nums">
                                     {data.stats.sessions_count}
@@ -1076,6 +1308,18 @@ export function ParentDashboard({ auth, onLogout, onUserUpdated, onGoHome, onNot
                                     {data.stats.correct_count}/{data.stats.total_questions}
                                 </div>
                                 <div className="text-xs font-bold text-[#43546D]">Soal Dijawab Benar</div>
+                            </div>
+                            <div className="lp-sheet rounded-2xl p-4">
+                                <div className="font-display text-2xl font-bold text-[#2563EB] tabular-nums">
+                                    {data.attendance ? data.attendance.hadir : 0} Hari
+                                </div>
+                                <div className="text-xs font-bold text-[#43546D]">
+                                    Hadir Kelas
+                                    {data.attendance &&
+                                        (data.attendance.izin + data.attendance.sakit > 0
+                                            ? ` (${data.attendance.izin}I/${data.attendance.sakit}S)`
+                                            : '')}
+                                </div>
                             </div>
                         </div>
 
@@ -1132,7 +1376,11 @@ export function ParentDashboard({ auth, onLogout, onUserUpdated, onGoHome, onNot
                                                             ? 'Tebak Kosakata'
                                                             : s.game_type === 'sentence'
                                                               ? 'Susun Kalimat'
-                                                              : 'Latihan Lengkap'}{' '}
+                                                              : s.game_type === 'duel'
+                                                                ? 'Duel Kelas'
+                                                                : s.game_type === 'interactive'
+                                                                  ? 'Belajar Interaktif'
+                                                                  : 'Latihan Lengkap'}{' '}
                                                         · {s.played_at}
                                                     </div>
                                                 </div>

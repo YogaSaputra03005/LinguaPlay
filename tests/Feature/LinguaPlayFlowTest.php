@@ -157,4 +157,168 @@ class LinguaPlayFlowTest extends TestCase
         $this->getJson('/api/classrooms/4829')
             ->assertForbidden();
     }
+
+    public function test_duel_interactive_sessions_and_parent_attendance_summary(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $teacher = User::where('email', 'guru@linguaplay.id')->firstOrFail();
+        $classroom = Classroom::where('class_code', '4829')->firstOrFail();
+        $students = Student::where('classroom_id', $classroom->id)->orderBy('id')->get();
+        $firstStudent = $students[0];
+        $secondStudent = $students[1];
+
+        $duelRes = $this->postJson('/api/sessions', [
+            'class_code' => '4829',
+            'student_id' => $firstStudent->id,
+            'second_student_id' => $secondStudent->id,
+            'winner_student_id' => $secondStudent->id,
+            'unit_title' => 'Greetings & Classroom',
+            'game_type' => 'duel',
+            'correct_count' => 6,
+            'total_questions' => 8,
+            'score_points' => 620,
+        ]);
+        $duelRes->assertCreated();
+
+        $interactiveRes = $this->postJson('/api/sessions', [
+            'class_code' => '4829',
+            'student_id' => $secondStudent->id,
+            'unit_title' => 'Greetings & Classroom',
+            'game_type' => 'interactive',
+            'correct_count' => 4,
+            'total_questions' => 4,
+            'score_points' => 400,
+        ]);
+        $interactiveRes->assertCreated();
+
+        $targetDate = now()->addDay()->toDateString();
+        $this->actingAs($teacher)
+            ->postJson("/api/teacher/classrooms/{$classroom->id}/attendances", [
+                'date' => $targetDate,
+                'entries' => [
+                    ['student_id' => $firstStudent->id, 'status' => 'hadir', 'note' => null],
+                    ['student_id' => $secondStudent->id, 'status' => 'izin', 'note' => 'Lomba Bahasa Inggris'],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('saved_count', 2);
+
+        $this->actingAs($teacher)
+            ->getJson("/api/teacher/classrooms/{$classroom->id}/attendances?date={$targetDate}")
+            ->assertOk()
+            ->assertJsonPath('recorded_count', 2);
+
+        $parentRes = $this->actingAs($teacher)
+            ->postJson("/api/teacher/students/{$secondStudent->id}/parent", [
+                'email' => 'wali.duel@linguaplay.id',
+            ]);
+        $parentRes->assertCreated();
+
+        $parentUser = User::where('email', 'wali.duel@linguaplay.id')->firstOrFail();
+        $summary = $this->actingAs($parentUser)->getJson('/api/parent/summary');
+        $summary->assertOk()
+            ->assertJsonPath('student.id', $secondStudent->id);
+
+        $this->assertGreaterThanOrEqual(1, $summary->json('attendance.izin'));
+    }
+
+    public function test_teacher_parity_features_materials_promotion_colleague_copy_and_backup(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $teacher = User::where('email', 'guru@linguaplay.id')->firstOrFail();
+        $classroom = Classroom::where('teacher_id', $teacher->id)->firstOrFail();
+        $initialGrade = (int) ($classroom->grade ?? 4);
+
+        if ($initialGrade >= 6) {
+            $classroom->update(['grade' => 4]);
+            $initialGrade = 4;
+        }
+
+        $this->actingAs($teacher)
+            ->postJson("/api/teacher/classrooms/{$classroom->id}/promote")
+            ->assertOk()
+            ->assertJsonPath('classroom.grade', $initialGrade + 1);
+
+        $unitRes = $this->actingAs($teacher)->postJson('/api/teacher/units', [
+            'title' => 'Numbers & Shapes',
+            'subtitle' => 'Angka dan bentuk dasar',
+            'grade' => 2,
+            'semester' => 2,
+            'level' => 'intermediate',
+            'video_url' => 'https://example.com/english-shapes.mp4',
+            'summary_notes' => 'One, two, three — circle, square, triangle.',
+        ]);
+        $unitRes->assertCreated();
+        $unitId = $unitRes->json('id');
+
+        $matRes = $this->actingAs($teacher)->postJson("/api/teacher/units/{$unitId}/materials", [
+            'title' => 'Shapes Song Video',
+            'material_type' => 'video',
+            'file_url' => 'https://example.com/shapes-song',
+            'content' => 'Nyanyikan bersama di kelas.',
+        ]);
+        $matRes->assertCreated();
+        $materialId = $matRes->json('id');
+
+        $qRes = $this->actingAs($teacher)->postJson("/api/teacher/units/{$unitId}/questions", [
+            'game_type' => 'vocab',
+            'prompt_id' => 'Apa bahasa Inggris dari "Lingkaran"?',
+            'english_text' => 'Circle',
+            'options' => ['Square', 'Triangle', 'Star'],
+        ]);
+        $qRes->assertCreated();
+        $questionId = $qRes->json('id');
+
+        $this->actingAs($teacher)
+            ->putJson("/api/teacher/questions/{$questionId}", [
+                'english_text' => 'Triangle',
+                'prompt_id' => 'Apa bahasa Inggris dari "Segitiga"?',
+                'options' => ['Circle', 'Square', 'Star'],
+            ])
+            ->assertOk()
+            ->assertJsonPath('english_text', 'Triangle');
+
+        $dupRes = $this->actingAs($teacher)
+            ->postJson("/api/teacher/units/{$unitId}/duplicate");
+        $dupRes->assertCreated();
+
+        $colleague = User::create([
+            'name' => 'Ms. Rina',
+            'email' => 'rina@linguaplay.id',
+            'password' => bcrypt('password123'),
+            'role' => 'teacher',
+            'school_id' => $teacher->school_id,
+        ]);
+
+        $schoolUnits = $this->actingAs($colleague)
+            ->getJson('/api/teacher/school-units')
+            ->assertOk();
+        $this->assertNotEmpty($schoolUnits->json());
+
+        $this->actingAs($colleague)
+            ->postJson("/api/teacher/school-units/{$unitId}/copy")
+            ->assertCreated();
+
+        $this->actingAs($teacher)
+            ->deleteJson("/api/teacher/materials/{$materialId}")
+            ->assertOk();
+
+        $this->actingAs($teacher)
+            ->postJson("/api/teacher/classrooms/{$classroom->id}/students/reorder-roll")
+            ->assertOk();
+
+        $backup = $this->actingAs($teacher)
+            ->getJson('/api/teacher/backup')
+            ->assertOk()
+            ->json();
+
+        $this->actingAs($colleague)
+            ->postJson('/api/teacher/backup/restore', [
+                'units' => $backup['units'],
+                'classrooms' => $backup['classrooms'],
+            ])
+            ->assertOk();
+    }
 }

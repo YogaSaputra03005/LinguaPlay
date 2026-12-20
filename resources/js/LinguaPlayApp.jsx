@@ -703,6 +703,32 @@ export default function LinguaPlayApp() {
     }, []);
 
     useEffect(() => {
+        const handleGlobalEscape = (e) => {
+            if (e.key !== 'Escape') {
+                return;
+            }
+            const dialogs = Array.from(document.querySelectorAll('[role="dialog"]')).filter(
+                (el) => el.getAttribute('data-no-esc') !== 'true'
+            );
+            if (dialogs.length === 0) {
+                return;
+            }
+            const topDialog = dialogs[dialogs.length - 1];
+            const closeBtn = Array.from(topDialog.querySelectorAll('button')).find((btn) => {
+                const label = (btn.getAttribute('aria-label') || '').trim();
+                const text = (btn.textContent || '').trim();
+                return /^Tutup/i.test(label) || text === 'Batal' || text === 'Tutup';
+            });
+            if (closeBtn) {
+                e.preventDefault();
+                closeBtn.click();
+            }
+        };
+        window.addEventListener('keydown', handleGlobalEscape);
+        return () => window.removeEventListener('keydown', handleGlobalEscape);
+    }, []);
+
+    useEffect(() => {
         if (screen === 'home') {
             setMusicScene('classroom');
         } else if (screen !== 'play') {
@@ -752,16 +778,79 @@ export default function LinguaPlayApp() {
     };
 
     useEffect(() => {
+        let savedNav = null;
+        try {
+            const raw = sessionStorage.getItem('linguaplay-active-nav-v1');
+            if (raw) {
+                savedNav = JSON.parse(raw);
+            }
+        } catch {
+            savedNav = null;
+        }
+
         Promise.all([apiMe().catch(() => null), fetchTemplateBank()])
-            .then(([me, units]) => {
+            .then(async ([me, units]) => {
                 setTemplateUnits(units);
                 if (me?.authenticated && me.user) {
                     setAuth(me);
-                    setScreen(routeForRole(me));
+                    const roleScreen = routeForRole(me);
+                    if (savedNav?.screen === 'play' && savedNav?.classCode && roleScreen === 'teacher') {
+                        try {
+                            const ctx = await apiCheckClassroom(savedNav.classCode);
+                            setClassroomContext(ctx);
+                            setReturnToTeacher(true);
+                            setScreen('play');
+                            return;
+                        } catch {
+                            // fall through to role screen
+                        }
+                    }
+                    setScreen(roleScreen);
+                    return;
+                }
+
+                if (savedNav?.screen === 'play') {
+                    if (savedNav.classCode) {
+                        try {
+                            const ctx = await apiCheckClassroom(savedNav.classCode);
+                            setClassroomContext(ctx);
+                            setReturnToTeacher(false);
+                            setScreen('play');
+                            return;
+                        } catch {
+                            // fall through
+                        }
+                    } else if (units.length > 0) {
+                        setScreen('play');
+                    }
+                } else if (savedNav?.screen === 'login') {
+                    setScreen('login');
                 }
             })
             .finally(() => setBooting(false));
     }, []);
+
+    useEffect(() => {
+        if (booting) {
+            return;
+        }
+        try {
+            if (screen === 'home') {
+                sessionStorage.removeItem('linguaplay-active-nav-v1');
+            } else {
+                sessionStorage.setItem(
+                    'linguaplay-active-nav-v1',
+                    JSON.stringify({
+                        screen,
+                        classCode: classroomContext?.classroom?.class_code || null,
+                        returnToTeacher,
+                    })
+                );
+            }
+        } catch {
+            // ignore storage errors
+        }
+    }, [booting, screen, classroomContext, returnToTeacher]);
 
     const startTemplatePlay = async () => {
         playPenguinVoice('invite');

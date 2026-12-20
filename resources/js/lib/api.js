@@ -119,21 +119,34 @@ export const apiTeacherDashboard = () => request('/teacher/dashboard');
 export const apiTeacherCreateClassroom = (body) => request('/teacher/classrooms', { method: 'POST', body });
 export const apiTeacherUpdateClassroom = (id, body) => request(`/teacher/classrooms/${id}`, { method: 'PUT', body });
 export const apiTeacherRegenerateCode = (id) => request(`/teacher/classrooms/${id}/regenerate-code`, { method: 'POST' });
+export const apiTeacherPromoteClassroom = (id) => request(`/teacher/classrooms/${id}/promote`, { method: 'POST' });
 export const apiTeacherDeleteClassroom = (id) => request(`/teacher/classrooms/${id}`, { method: 'DELETE' });
 
 export const apiTeacherCopyTemplate = (grade = null) =>
     request('/teacher/units/copy-template', { method: 'POST', body: { grade } });
+export const apiTeacherSchoolUnits = () => request('/teacher/school-units');
+export const apiTeacherCopySchoolUnit = (id) => request(`/teacher/school-units/${id}/copy`, { method: 'POST' });
 export const apiTeacherCreateUnit = (body) => request('/teacher/units', { method: 'POST', body });
 export const apiTeacherUpdateUnit = (id, body) => request(`/teacher/units/${id}`, { method: 'PUT', body });
+export const apiTeacherDuplicateUnit = (id) => request(`/teacher/units/${id}/duplicate`, { method: 'POST' });
 export const apiTeacherDeleteUnit = (id) => request(`/teacher/units/${id}`, { method: 'DELETE' });
+
+export const apiTeacherCreateMaterial = (unitId, body) =>
+    request(`/teacher/units/${unitId}/materials`, { method: 'POST', body });
+export const apiTeacherDeleteMaterial = (id) => request(`/teacher/materials/${id}`, { method: 'DELETE' });
 
 export const apiTeacherCreateQuestion = (unitId, body) =>
     request(`/teacher/units/${unitId}/questions`, { method: 'POST', body });
+export const apiTeacherUpdateQuestion = (id, body) =>
+    request(`/teacher/questions/${id}`, { method: 'PUT', body });
 export const apiTeacherDeleteQuestion = (id) => request(`/teacher/questions/${id}`, { method: 'DELETE' });
 
 export const apiTeacherStudents = (classroomId) => request(`/teacher/classrooms/${classroomId}/students`);
 export const apiTeacherAddStudents = (classroomId, namesText) =>
     request(`/teacher/classrooms/${classroomId}/students`, { method: 'POST', body: { names_text: namesText } });
+export const apiTeacherReorderStudentsRoll = (classroomId) =>
+    request(`/teacher/classrooms/${classroomId}/students/reorder-roll`, { method: 'POST' });
+export const apiTeacherUpdateStudent = (id, body) => request(`/teacher/students/${id}`, { method: 'PUT', body });
 export const apiTeacherDeleteStudent = (id) => request(`/teacher/students/${id}`, { method: 'DELETE' });
 
 export const apiTeacherCreateParent = (studentId, body) =>
@@ -145,6 +158,25 @@ export const apiTeacherResetParentPassword = (studentId) =>
 export const apiTeacherDeleteParent = (studentId) =>
     request(`/teacher/students/${studentId}/parent`, { method: 'DELETE' });
 
+export const apiTeacherReassignSession = (id, studentId) =>
+    request(`/teacher/sessions/${id}/reassign`, { method: 'PUT', body: { student_id: studentId } });
 export const apiTeacherDeleteSession = (id) => request(`/teacher/sessions/${id}`, { method: 'DELETE' });
+
+export const apiTeacherAttendances = (classroomId, date = '', month = '') => {
+    const params = new URLSearchParams();
+    if (date) {
+        params.set('date', date);
+    }
+    if (month) {
+        params.set('month', month);
+    }
+    const qs = params.toString();
+    return request(`/teacher/classrooms/${classroomId}/attendances${qs ? `?${qs}` : ''}`);
+};
+export const apiTeacherSaveAttendances = (classroomId, body) =>
+    request(`/teacher/classrooms/${classroomId}/attendances`, { method: 'POST', body });
+
+export const apiTeacherBackupExport = () => request('/teacher/backup');
+export const apiTeacherBackupRestore = (body) => request('/teacher/backup/restore', { method: 'POST', body });
 
 export const apiParentSummary = () => request('/parent/summary');

@@ -2,12 +2,14 @@
 
 namespace Database\Seeders;
 
+use App\Models\Attendance;
 use App\Models\Classroom;
 use App\Models\GameSession;
 use App\Models\Question;
 use App\Models\School;
 use App\Models\Student;
 use App\Models\Unit;
+use App\Models\UnitMaterial;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -483,7 +485,24 @@ class DatabaseSeeder extends Seeder
             $questions = $unitData['questions'];
             unset($unitData['questions']);
 
-            $unit = Unit::create($unitData + ['owner_id' => null, 'classroom_id' => null, 'is_locked' => false]);
+            $vocabLines = collect($questions)
+                ->where('game_type', 'vocab')
+                ->map(fn (array $q) => "• {$q['english_text']} — ".($q['phonetic_hint'] ?? $q['prompt_id']))
+                ->implode("\n");
+
+            $sentenceLines = collect($questions)
+                ->where('game_type', 'sentence')
+                ->map(fn (array $q) => "• \"{$q['english_text']}\" ({$q['prompt_id']})")
+                ->implode("\n");
+
+            $unit = Unit::create($unitData + [
+                'owner_id' => null,
+                'classroom_id' => null,
+                'semester' => ((int) $unitData['grade']) % 2 === 1 ? 1 : 2,
+                'level' => ((int) $unitData['grade']) <= 2 ? 'basic' : (((int) $unitData['grade']) <= 4 ? 'intermediate' : 'advanced'),
+                'summary_notes' => "Fokus pembelajaran topik {$unitData['title']}: pelafalan kosakata inti dan penyusunan kalimat Bahasa Inggris sehari-hari.",
+                'is_locked' => false,
+            ]);
 
             foreach ($questions as $index => $q) {
                 Question::create($q + [
@@ -492,7 +511,23 @@ class DatabaseSeeder extends Seeder
                 ]);
             }
 
-            $created[$unit->grade] = $unit->load('questions');
+            UnitMaterial::create([
+                'unit_id' => $unit->id,
+                'title' => 'Daftar Kosakata Inti (Key Vocabulary)',
+                'material_type' => 'note',
+                'content' => $vocabLines,
+                'sort_order' => 1,
+            ]);
+
+            UnitMaterial::create([
+                'unit_id' => $unit->id,
+                'title' => 'Pola Kalimat & Percakapan (Sentence Patterns)',
+                'material_type' => 'note',
+                'content' => $sentenceLines,
+                'sort_order' => 2,
+            ]);
+
+            $created[$unit->grade] = $unit->load(['questions', 'materials']);
         }
 
         return $created;
@@ -567,10 +602,14 @@ class DatabaseSeeder extends Seeder
                 'owner_id' => $teacher->id,
                 'classroom_id' => null,
                 'grade' => $source->grade,
+                'semester' => $source->semester,
+                'level' => $source->level,
                 'title' => $source->title,
                 'subtitle' => $source->subtitle,
                 'theme_color' => $source->theme_color,
                 'icon_key' => $source->icon_key,
+                'video_url' => $source->video_url,
+                'summary_notes' => $source->summary_notes,
                 'sort_order' => $source->sort_order,
                 'is_locked' => false,
             ]);
@@ -588,7 +627,18 @@ class DatabaseSeeder extends Seeder
                 ]);
             }
 
-            $teacherUnits[$grade] = $copy->load('questions');
+            foreach ($source->materials as $m) {
+                UnitMaterial::create([
+                    'unit_id' => $copy->id,
+                    'title' => $m->title,
+                    'material_type' => $m->material_type,
+                    'content' => $m->content,
+                    'file_url' => $m->file_url,
+                    'sort_order' => $m->sort_order,
+                ]);
+            }
+
+            $teacherUnits[$grade] = $copy->load(['questions', 'materials']);
         }
 
         $studentNames = [
@@ -604,6 +654,18 @@ class DatabaseSeeder extends Seeder
             $students[$roll] = Student::updateOrCreate(
                 ['classroom_id' => $classroom->id, 'roll_number' => $roll],
                 ['name' => $studentName]
+            );
+
+            Attendance::updateOrCreate(
+                [
+                    'classroom_id' => $classroom->id,
+                    'student_id' => $students[$roll]->id,
+                    'attendance_date' => now()->toDateString(),
+                ],
+                [
+                    'status' => $roll === 5 ? 'izin' : 'hadir',
+                    'note' => $roll === 5 ? 'Izin kegiatan keluarga' : null,
+                ]
             );
         }
 

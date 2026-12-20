@@ -16,7 +16,7 @@ class PublicGameController extends Controller
     public function templateBank(): JsonResponse
     {
         $units = Unit::whereNull('owner_id')
-            ->with('questions')
+            ->with(['questions', 'materials'])
             ->orderBy('grade')
             ->orderBy('sort_order')
             ->orderBy('id')
@@ -71,7 +71,7 @@ class PublicGameController extends Controller
                 $query->whereNull('classroom_id')
                     ->orWhere('classroom_id', $classroom->id);
             })
-            ->with('questions')
+            ->with(['questions', 'materials'])
             ->orderBy('grade')
             ->orderBy('sort_order')
             ->get();
@@ -79,7 +79,7 @@ class PublicGameController extends Controller
         if ($units->isEmpty()) {
             $units = Unit::whereNull('owner_id')
                 ->when($classroom->grade !== null, fn ($q) => $q->where('grade', $classroom->grade))
-                ->with('questions')
+                ->with(['questions', 'materials'])
                 ->orderBy('grade')
                 ->orderBy('sort_order')
                 ->get();
@@ -115,9 +115,11 @@ class PublicGameController extends Controller
         $data = $request->validate([
             'class_code' => ['required', 'string', 'max:10'],
             'student_id' => ['nullable', 'integer'],
+            'second_student_id' => ['nullable', 'integer'],
+            'winner_student_id' => ['nullable', 'integer'],
             'unit_id' => ['nullable', 'integer'],
             'unit_title' => ['required', 'string', 'max:160'],
-            'game_type' => ['required', 'string', 'in:vocab,sentence,mixed'],
+            'game_type' => ['required', 'string', 'in:vocab,sentence,mixed,duel,interactive'],
             'correct_count' => ['required', 'integer', 'min:0'],
             'total_questions' => ['required', 'integer', 'min:1'],
             'score_points' => ['nullable', 'integer', 'min:0'],
@@ -126,6 +128,7 @@ class PublicGameController extends Controller
             'details.*.en' => ['required_with:details', 'string', 'max:255'],
             'details.*.id_text' => ['nullable', 'string', 'max:255'],
             'details.*.ok' => ['required_with:details', 'boolean'],
+            'details.*.side' => ['nullable', 'string', 'max:16'],
         ]);
 
         $resolved = $this->resolveActiveClassroom($data['class_code']);
@@ -135,16 +138,20 @@ class PublicGameController extends Controller
 
         [$classroom, $teacher] = $resolved;
 
-        $studentId = null;
-        if (! empty($data['student_id'])) {
-            $student = Student::where('id', $data['student_id'])
+        $resolveClassroomStudentId = function (?int $candidateId) use ($classroom): ?int {
+            if (! $candidateId) {
+                return null;
+            }
+            $found = Student::where('id', $candidateId)
                 ->where('classroom_id', $classroom->id)
                 ->first();
 
-            if ($student) {
-                $studentId = $student->id;
-            }
-        }
+            return $found?->id;
+        };
+
+        $studentId = $resolveClassroomStudentId($data['student_id'] ?? null);
+        $secondStudentId = $resolveClassroomStudentId($data['second_student_id'] ?? null);
+        $winnerStudentId = $resolveClassroomStudentId($data['winner_student_id'] ?? null);
 
         $unitId = null;
         $unitTitle = trim($data['unit_title']);
@@ -164,12 +171,15 @@ class PublicGameController extends Controller
                 'en' => mb_substr(trim($item['en']), 0, 255),
                 'id_text' => isset($item['id_text']) ? mb_substr(trim($item['id_text']), 0, 255) : null,
                 'ok' => (bool) $item['ok'],
+                ...(isset($item['side']) ? ['side' => mb_substr(trim($item['side']), 0, 16)] : []),
             ], $data['details']));
         }
 
         $session = GameSession::create([
             'classroom_id' => $classroom->id,
             'student_id' => $studentId,
+            'second_student_id' => $secondStudentId,
+            'winner_student_id' => $winnerStudentId,
             'unit_id' => $unitId,
             'unit_title' => $unitTitle,
             'game_type' => $data['game_type'],

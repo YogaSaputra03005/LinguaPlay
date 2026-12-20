@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Attendance;
 use App\Models\Classroom;
 use App\Models\GameSession;
 use App\Models\Student;
@@ -27,7 +28,10 @@ class ParentController extends Controller
             ? User::find($student->classroom->teacher_id)
             : null;
 
-        $sessions = GameSession::where('student_id', $student->id)
+        $sessions = GameSession::where(function ($q) use ($student) {
+            $q->where('student_id', $student->id)
+                ->orWhere('second_student_id', $student->id);
+        })
             ->orderByDesc('created_at')
             ->get();
 
@@ -71,6 +75,11 @@ class ParentController extends Controller
             }
         }
 
+        $attendanceCounts = Attendance::where('student_id', $student->id)
+            ->selectRaw('status, COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
         return response()->json([
             'student' => [
                 'id' => $student->id,
@@ -87,6 +96,12 @@ class ParentController extends Controller
                 'accuracy' => $totalQuestions > 0 ? (int) round(($totalCorrect / $totalQuestions) * 100) : 0,
                 'rank' => $rank,
                 'classmates_count' => $classmateIds->count(),
+            ],
+            'attendance' => [
+                'hadir' => (int) ($attendanceCounts['hadir'] ?? 0),
+                'izin' => (int) ($attendanceCounts['izin'] ?? 0),
+                'sakit' => (int) ($attendanceCounts['sakit'] ?? 0),
+                'alpa' => (int) ($attendanceCounts['alpa'] ?? 0),
             ],
             'per_unit' => $perUnit,
             'recent_sessions' => $sessions->take(15)->map(fn (GameSession $s) => [

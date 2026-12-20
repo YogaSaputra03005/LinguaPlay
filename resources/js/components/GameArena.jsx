@@ -17,6 +17,12 @@ import {
 import { apiStoreSession } from '../lib/api';
 import ClassroomBackdrop from './ClassroomBackdrop';
 import {
+    ConfettiBurst,
+    DuelTugArena,
+    InteractiveStudyStage,
+    MaterialBoardStage,
+} from './GameExtraStages';
+import {
     IconArrowLeft,
     IconBook,
     IconCheck,
@@ -73,7 +79,11 @@ export default function GameArena({
     );
     const [browseMascotExcited, setBrowseMascotExcited] = useState(false);
     const [activePlayer, setActivePlayer] = useState(initialStudent);
+    const [secondPlayer, setSecondPlayer] = useState(null);
     const [playerModalOpen, setPlayerModalOpen] = useState(false);
+    const [floatPointKey, setFloatPointKey] = useState('');
+    const [floatPointValue, setFloatPointValue] = useState(0);
+    const [speakingPulse, setSpeakingPulse] = useState(false);
 
     const [soundOn, setSoundOn] = useState(() => getSoundEnabled());
     const [musicOn, setMusicOn] = useState(() => getMusicEnabled());
@@ -148,7 +158,8 @@ export default function GameArena({
     }, [stage, currentIndex, currentQuestion]);
 
     useEffect(() => {
-        setMusicScene(stage === 'play' ? 'play' : 'classroom');
+        const playScenes = ['play', 'duel', 'interactive'];
+        setMusicScene(playScenes.includes(stage) ? 'play' : 'classroom');
     }, [stage]);
 
     const toggleSound = () => {
@@ -181,18 +192,27 @@ export default function GameArena({
 
     const questionsForUnitAndMode = (unit, mode) => {
         const list = Array.isArray(unit.questions) ? unit.questions : [];
-        if (mode === 'mixed') {
+        if (mode === 'mixed' || mode === 'duel' || mode === 'interactive' || mode === 'material') {
             return list;
         }
         return list.filter((q) => q.game_type === mode);
     };
 
-    const startUnitGame = (unit) => {
-        const list = questionsForUnitAndMode(unit, selectedMode);
+    const startUnitGame = (unit, forcedMode = null) => {
+        const targetMode = forcedMode || selectedMode;
+        if (targetMode === 'material') {
+            playChime('tap');
+            setActiveUnit(unit);
+            setStage('material');
+            return;
+        }
+
+        const list = questionsForUnitAndMode(unit, targetMode);
         if (list.length === 0) {
             onNotify?.('Topik ini belum memiliki soal untuk mode permainan tersebut.');
             return;
         }
+
         playChime('tap');
         setActiveUnit(unit);
         setRoundQuestions(list);
@@ -201,7 +221,49 @@ export default function GameArena({
         setStreak(0);
         setAnswersLog([]);
         setSavedNotice('');
-        setStage('play');
+
+        if (targetMode === 'duel') {
+            setStage('duel');
+        } else if (targetMode === 'interactive') {
+            setStage('interactive');
+        } else {
+            setStage('play');
+        }
+    };
+
+    const recordSpecialSession = async ({ gameType, unit, log, scorePoints: pts, secondStudent = null, winnerStudent = null }) => {
+        if (!classroomContext?.classroom?.class_code) {
+            return;
+        }
+        const correctCount = log.filter((item) => item.ok).length;
+        try {
+            await apiStoreSession({
+                class_code: classroomContext.classroom.class_code,
+                student_id: activePlayer ? activePlayer.id : null,
+                second_student_id: secondStudent ? secondStudent.id : null,
+                winner_student_id: winnerStudent ? winnerStudent.id : null,
+                unit_id: unit?.id || null,
+                unit_title: unit?.title || 'English Practice',
+                game_type: gameType,
+                correct_count: correctCount,
+                total_questions: Math.max(1, log.length),
+                score_points: pts,
+                details: log,
+            });
+            onNotify?.(`Sesi ${gameType === 'duel' ? 'Duel Kelas' : 'Belajar Interaktif'} tersimpan ke kelas.`);
+            onSessionRecorded?.();
+        } catch (err) {
+            onNotify?.(err.message || 'Gagal menyimpan hasil sesi.');
+        }
+    };
+
+    const triggerSpeakPrompt = (text) => {
+        if (!text) {
+            return;
+        }
+        setSpeakingPulse(true);
+        speakEnglish(text, { force: true });
+        setTimeout(() => setSpeakingPulse(false), 1250);
     };
 
     const submitEvaluation = (isCorrect, userAnswer) => {
@@ -215,6 +277,8 @@ export default function GameArena({
         if (isCorrect) {
             playPenguinSound('happy');
             playChime('correct');
+            setFloatPointValue(gained);
+            setFloatPointKey(`pt-${currentIndex}-${Date.now()}`);
             setTimeout(() => {
                 speakEnglish(currentQuestion.english_text);
             }, 220);
@@ -400,7 +464,7 @@ export default function GameArena({
                         <button
                             type="button"
                             onClick={() => {
-                                if (stage === 'play' || stage === 'result') {
+                                if (stage !== 'browse') {
                                     playChime('tap');
                                     setStage('browse');
                                 } else {
@@ -500,14 +564,29 @@ export default function GameArena({
                     <div className="lp-sheet rounded-2xl p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
                         <div>
                             <p className="font-display text-lg font-bold text-[#16263E]">
-                                Bermain sebagai:{' '}
-                                <span className="text-[#E86441]">
-                                    {activePlayer ? activePlayer.name : 'Sesi Kelas (Bersama)'}
-                                </span>
+                                {selectedMode === 'duel' ? (
+                                    <>
+                                        Penantang Duel:{' '}
+                                        <span className="text-[#E86441]">
+                                            {activePlayer ? activePlayer.name : 'Tim Oranye'}
+                                        </span>{' '}
+                                        vs{' '}
+                                        <span className="text-[#157A58]">
+                                            {secondPlayer ? secondPlayer.name : 'Tim Mint'}
+                                        </span>
+                                    </>
+                                ) : (
+                                    <>
+                                        Bermain sebagai:{' '}
+                                        <span className="text-[#E86441]">
+                                            {activePlayer ? activePlayer.name : 'Sesi Kelas (Bersama)'}
+                                        </span>
+                                    </>
+                                )}
                             </p>
                             <p className="text-sm text-[#43546D]">
                                 {classroomContext.school?.name ? `${classroomContext.school.name} · ` : ''}
-                                Setiap sesi yang selesai otomatis masuk ke rekap guru & wali murid.
+                                Setiap sesi permainan, duel, & belajar interaktif otomatis tercatat ke rekap guru.
                             </p>
                         </div>
 
@@ -518,7 +597,7 @@ export default function GameArena({
                                 className="lp-btn-ink inline-flex items-center gap-2 px-4 py-2.5 rounded-xl font-bold text-sm cursor-pointer"
                             >
                                 <IconUsers className="w-4 h-4" />
-                                <span>Ganti Pemain</span>
+                                <span>{selectedMode === 'duel' ? 'Pilih 2 Penantang' : 'Ganti Pemain'}</span>
                             </button>
                         )}
                     </div>
@@ -585,80 +664,103 @@ export default function GameArena({
                                 </button>
                             </div>
 
-                            {/* Mode Latihan */}
-                            <div className="pt-4 pb-5 border-b border-[#F2ECE0]">
-                                <h2 className="font-display text-sm font-bold text-[#16263E] mb-3">
-                                    Mode Latihan
-                                </h2>
-                                <div className="space-y-2.5">
-                                    {[
-                                        {
-                                            id: 'mixed',
-                                            title: 'Paket Lengkap',
-                                            desc: 'Tebak Kosakata + Susun Kalimat',
-                                            icon: <IconStar className="w-5 h-5 text-[#E09F1F]" filled />,
-                                            idleTone: 'bg-[#FEF9EC] border-[#F2DC9F]',
-                                        },
-                                        {
-                                            id: 'vocab',
-                                            title: 'Tebak Kosakata',
-                                            desc: 'Dengar & pilih kata Bahasa Inggris yang benar',
-                                            icon: <IconBook className="w-5 h-5 text-[#157A58]" />,
-                                            idleTone: 'bg-[#E8F8F4] border-[#C1E8DF]',
-                                        },
-                                        {
-                                            id: 'sentence',
-                                            title: 'Susun Kalimat',
-                                            desc: 'Rangkai kepingan kata menjadi kalimat utuh',
-                                            icon: <IconPuzzle className="w-5 h-5 text-[#E86441]" />,
-                                            idleTone: 'bg-[#FEF2EE] border-[#F6CFC3]',
-                                        },
-                                    ].map((m) => {
-                                        const active = selectedMode === m.id;
-                                        return (
-                                            <button
-                                                key={m.id}
-                                                type="button"
-                                                onClick={() => {
-                                                    playChime('tap');
-                                                    setSelectedMode(m.id);
-                                                }}
-                                                className={`w-full text-left p-3 rounded-2xl border transition cursor-pointer flex items-center gap-3 ${
-                                                    active
-                                                        ? 'bg-[#16263E] text-white border-[#16263E] shadow-sm'
-                                                        : `${m.idleTone} text-[#16263E] hover:border-[#16263E]/50`
-                                                }`}
-                                            >
-                                                <div
-                                                    className={`p-2 rounded-xl shrink-0 ${
-                                                        active ? 'bg-white/12' : 'bg-white shadow-2xs'
+                            {/* Mode Latihan (Sendiri, Duel Berdua, Belajar & Materi) */}
+                            <div className="pt-4 pb-5 border-b border-[#F2ECE0] space-y-3.5">
+                                <div>
+                                    <h2 className="font-display text-sm font-bold text-[#16263E] mb-2.5">
+                                        Mode Latihan
+                                    </h2>
+                                    <div className="space-y-2">
+                                        {[
+                                            {
+                                                id: 'mixed',
+                                                title: 'Paket Lengkap',
+                                                desc: 'Tebak Kosakata + Susun Kalimat',
+                                                icon: <IconStar className="w-5 h-5 text-[#E09F1F]" filled />,
+                                                idleTone: 'bg-[#FEF9EC] border-[#F2DC9F]',
+                                            },
+                                            {
+                                                id: 'vocab',
+                                                title: 'Tebak Kosakata',
+                                                desc: 'Dengar & pilih kata Bahasa Inggris yang benar',
+                                                icon: <IconBook className="w-5 h-5 text-[#157A58]" />,
+                                                idleTone: 'bg-[#E8F8F4] border-[#C1E8DF]',
+                                            },
+                                            {
+                                                id: 'sentence',
+                                                title: 'Susun Kalimat',
+                                                desc: 'Rangkai kepingan kata menjadi kalimat utuh',
+                                                icon: <IconPuzzle className="w-5 h-5 text-[#E86441]" />,
+                                                idleTone: 'bg-[#FEF2EE] border-[#F6CFC3]',
+                                            },
+                                            {
+                                                id: 'duel',
+                                                title: 'Duel Tarik Tambang',
+                                                desc: 'Main berdua (kiri vs kanan) adu cepat kosakata',
+                                                icon: <IconUsers className="w-5 h-5 text-[#5D66B8]" />,
+                                                idleTone: 'bg-[#F0EFFD] border-[#CFCBF4]',
+                                            },
+                                            {
+                                                id: 'interactive',
+                                                title: 'Belajar Interaktif',
+                                                desc: 'Kartu suara & latihan bertahap sampai paham',
+                                                icon: <IconSpeaker className="w-5 h-5 text-[#2563EB]" />,
+                                                idleTone: 'bg-[#EDF6FE] border-[#C2DDF8]',
+                                            },
+                                            {
+                                                id: 'material',
+                                                title: 'Materi & Papan Coret',
+                                                desc: 'Baca bahan ajar, kosakata, & papan tulis kelas',
+                                                icon: <IconBook className="w-5 h-5 text-[#B45309]" />,
+                                                idleTone: 'bg-[#FDF6EA] border-[#EDD6AE]',
+                                            },
+                                        ].map((m) => {
+                                            const active = selectedMode === m.id;
+                                            return (
+                                                <button
+                                                    key={m.id}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        playChime('tap');
+                                                        setSelectedMode(m.id);
+                                                    }}
+                                                    className={`w-full text-left p-2.5 rounded-2xl border transition cursor-pointer flex items-center gap-3 ${
+                                                        active
+                                                            ? 'bg-[#16263E] text-white border-[#16263E] shadow-sm'
+                                                            : `${m.idleTone} text-[#16263E] hover:border-[#16263E]/50`
                                                     }`}
                                                 >
-                                                    {m.icon}
-                                                </div>
-                                                <div className="min-w-0 flex-1">
-                                                    <div className="font-display text-sm font-bold leading-snug">
-                                                        {m.title}
-                                                    </div>
                                                     <div
-                                                        className={`text-[11px] mt-0.5 leading-snug ${
-                                                            active ? 'text-[#DCE5F2]' : 'text-[#43546D]'
+                                                        className={`p-2 rounded-xl shrink-0 ${
+                                                            active ? 'bg-white/12' : 'bg-white shadow-2xs'
                                                         }`}
                                                     >
-                                                        {m.desc}
+                                                        {m.icon}
                                                     </div>
-                                                </div>
-                                                {active && (
-                                                    <span
-                                                        aria-hidden="true"
-                                                        className="w-5 h-5 rounded-full bg-[#F8EFE2] text-[#16263E] grid place-items-center shrink-0"
-                                                    >
-                                                        <IconCheck className="w-3 h-3" />
-                                                    </span>
-                                                )}
-                                            </button>
-                                        );
-                                    })}
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="font-display text-sm font-bold leading-snug">
+                                                            {m.title}
+                                                        </div>
+                                                        <div
+                                                            className={`text-[11px] mt-0.5 leading-snug ${
+                                                                active ? 'text-[#DCE5F2]' : 'text-[#43546D]'
+                                                            }`}
+                                                        >
+                                                            {m.desc}
+                                                        </div>
+                                                    </div>
+                                                    {active && (
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className="w-5 h-5 rounded-full bg-[#F8EFE2] text-[#16263E] grid place-items-center shrink-0"
+                                                        >
+                                                            <IconCheck className="w-3 h-3" />
+                                                        </span>
+                                                    )}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
                                 </div>
                             </div>
 
@@ -782,16 +884,28 @@ export default function GameArena({
 
                                                     <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#F4EFE4]">
                                                         <span className="text-xs font-bold text-[#64748B] tabular-nums">
-                                                            {matchingQs.length} tantangan siap dimainkan
+                                                            {selectedMode === 'material'
+                                                                ? `${(unit.materials || []).length + 2} kartu bahan ajar`
+                                                                : `${matchingQs.length} tantangan siap dimainkan`}
                                                         </span>
                                                         <button
                                                             type="button"
-                                                            disabled={matchingQs.length === 0}
+                                                            disabled={
+                                                                selectedMode !== 'material' && matchingQs.length === 0
+                                                            }
                                                             onClick={() => startUnitGame(unit)}
                                                             className="lp-btn-primary disabled:opacity-45 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl font-display font-bold text-xs sm:text-sm cursor-pointer shrink-0"
                                                         >
                                                             <IconPlay className="w-3.5 h-3.5" />
-                                                            <span>Mulai Main</span>
+                                                            <span>
+                                                                {selectedMode === 'duel'
+                                                                    ? 'Mulai Duel'
+                                                                    : selectedMode === 'interactive'
+                                                                      ? 'Mulai Belajar'
+                                                                      : selectedMode === 'material'
+                                                                        ? 'Buka Materi'
+                                                                        : 'Mulai Main'}
+                                                            </span>
                                                         </button>
                                                     </div>
                                                 </div>
@@ -804,56 +918,150 @@ export default function GameArena({
                     </div>
                 )}
 
+                {stage === 'duel' && activeUnit && (
+                    <DuelTugArena
+                        unit={activeUnit}
+                        leftPlayer={activePlayer}
+                        rightPlayer={secondPlayer}
+                        hasRoster={studentsList.length > 0}
+                        onOpenDuelPlayers={() => setPlayerModalOpen(true)}
+                        onFinishDuel={({ log, leftScore, rightScore, winnerStudent }) =>
+                            recordSpecialSession({
+                                gameType: 'duel',
+                                unit: activeUnit,
+                                log,
+                                scorePoints: Math.max(leftScore, rightScore),
+                                secondStudent: secondPlayer,
+                                winnerStudent,
+                            })
+                        }
+                        onBackToBrowse={() => {
+                            playChime('tap');
+                            setStage('browse');
+                        }}
+                    />
+                )}
+
+                {stage === 'interactive' && activeUnit && (
+                    <InteractiveStudyStage
+                        unit={activeUnit}
+                        onCompleteInteractive={(completedQs) =>
+                            recordSpecialSession({
+                                gameType: 'interactive',
+                                unit: activeUnit,
+                                log: completedQs.map((q) => ({
+                                    q: q.id || null,
+                                    en: q.english_text,
+                                    id_text: q.prompt_id,
+                                    ok: true,
+                                })),
+                                scorePoints: completedQs.length * 100,
+                            })
+                        }
+                        onBackToBrowse={() => {
+                            playChime('tap');
+                            setStage('browse');
+                        }}
+                    />
+                )}
+
+                {stage === 'material' && activeUnit && (
+                    <MaterialBoardStage
+                        unit={activeUnit}
+                        onStartPractice={() => startUnitGame(activeUnit, 'mixed')}
+                        onBackToBrowse={() => {
+                            playChime('tap');
+                            setStage('browse');
+                        }}
+                    />
+                )}
+
                 {stage === 'play' && currentQuestion && (
                     <div className="max-w-3xl mx-auto lp-pop">
-                        <div className="lp-sheet rounded-2xl p-4 sm:p-5 mb-5">
-                            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-                                <div>
-                                    <span className="font-display font-bold text-base text-[#16263E]">
-                                        {activeUnit?.title}
-                                    </span>
-                                    <span className="text-xs font-extrabold text-[#43546D] ml-2.5 tabular-nums">
-                                        Soal {currentIndex + 1} / {roundQuestions.length}
-                                    </span>
-                                </div>
-
-                                <div className="flex items-center gap-3">
-                                    {streak >= 2 && (
-                                        <span className="px-2.5 py-1 rounded-full bg-[#FEF4DC] border border-[#E09F1F] text-xs font-extrabold text-[#8A5A19] tabular-nums">
-                                            Beruntun {streak}x
+                        {/* Lively Milestone Progress & Score Banner */}
+                        <div className="lp-sheet rounded-3xl overflow-hidden mb-5">
+                            <div
+                                className="h-1.5 w-full"
+                                style={{ backgroundColor: activeUnit?.theme_color || '#16263E' }}
+                            />
+                            <div className="p-4 sm:p-5">
+                                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                                    <div className="flex items-center gap-2.5 flex-wrap">
+                                        <span
+                                            className="px-3 py-0.5 rounded-full text-xs font-extrabold text-white tabular-nums"
+                                            style={{ backgroundColor: activeUnit?.theme_color || '#16263E' }}
+                                        >
+                                            Kelas {activeUnit?.grade || 1}
                                         </span>
-                                    )}
-                                    <div className="px-3 py-1 rounded-xl bg-[#16263E] text-white font-display font-bold text-sm tabular-nums">
-                                        Skor: {scorePoints}
+                                        <span className="font-display font-bold text-base sm:text-lg text-[#16263E]">
+                                            {activeUnit?.title}
+                                        </span>
+                                    </div>
+
+                                    <div className="relative flex items-center gap-2.5">
+                                        {floatPointKey && (
+                                            <span
+                                                key={floatPointKey}
+                                                className="lp-float-points pointer-events-none absolute -top-7 right-1 px-2.5 py-0.5 rounded-full bg-[#157A58] text-white font-display font-bold text-xs shadow-sm"
+                                            >
+                                                +{floatPointValue} Poin!
+                                            </span>
+                                        )}
+                                        {streak >= 2 && (
+                                            <span className="px-3 py-1 rounded-full bg-[#FEF4DC] border-2 border-[#E09F1F] text-xs font-extrabold text-[#8A5A19] tabular-nums shadow-2xs lp-pop">
+                                                Kombo {streak}x
+                                            </span>
+                                        )}
+                                        <div className="px-3.5 py-1.5 rounded-2xl bg-[#16263E] text-white font-display font-bold text-sm tabular-nums shadow-xs flex items-center gap-1.5">
+                                            <IconStar className="w-4 h-4 text-[#F2B538]" filled />
+                                            <span>{scorePoints} Poin</span>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
 
-                            <div
-                                className="grid gap-1.5"
-                                style={{ gridTemplateColumns: `repeat(${roundQuestions.length}, minmax(0, 1fr))` }}
-                            >
-                                {roundQuestions.map((_, idx) => {
-                                    const logItem = answersLog[idx];
-                                    const bg = logItem
-                                        ? logItem.ok
-                                            ? 'bg-[#157A58]'
-                                            : 'bg-[#E86441]'
-                                        : idx === currentIndex
-                                          ? 'bg-[#E09F1F]'
-                                          : 'bg-[#E8E1D1]';
-                                    return <div key={idx} className={`h-2.5 rounded-full transition-colors ${bg}`} />;
-                                })}
+                                {/* Stepping-Stone Milestone Dots */}
+                                <div className="flex items-center gap-1.5">
+                                    {roundQuestions.map((_, idx) => {
+                                        const logItem = answersLog[idx];
+                                        const isCurrent = idx === currentIndex;
+                                        let nodeClass = 'bg-[#EFEADE] text-[#64748B] border-[#DDD4C0]';
+                                        if (logItem) {
+                                            nodeClass = logItem.ok
+                                                ? 'bg-[#157A58] text-white border-[#157A58]'
+                                                : 'bg-[#E86441] text-white border-[#E86441]';
+                                        } else if (isCurrent) {
+                                            nodeClass =
+                                                'bg-[#FEF4DC] text-[#16263E] border-[#E09F1F] ring-2 ring-[#F2C97D] scale-105';
+                                        }
+                                        return (
+                                            <div key={idx} className="flex-1 flex items-center gap-1.5">
+                                                <div
+                                                    className={`w-full h-7 rounded-xl border-2 font-display text-xs font-bold grid place-items-center transition-all tabular-nums ${nodeClass}`}
+                                                >
+                                                    {logItem ? (
+                                                        logItem.ok ? (
+                                                            <IconCheck className="w-3.5 h-3.5" />
+                                                        ) : (
+                                                            idx + 1
+                                                        )
+                                                    ) : (
+                                                        idx + 1
+                                                    )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
                             </div>
                         </div>
 
-                        {/* Reactive Penguin Companion Strip */}
-                        <div className="flex items-center gap-3 mb-4 px-1">
+                        {/* Expressive Penguin Companion Strip */}
+                        <div className="flex items-center gap-3.5 mb-4 px-1">
                             <button
                                 type="button"
                                 onClick={() => {
                                     if (currentQuestion?.english_text && checkedState) {
-                                        speakEnglish(currentQuestion.english_text, { force: true });
+                                        triggerSpeakPrompt(currentQuestion.english_text);
                                     } else {
                                         playPenguinVoice('encourage', { force: true });
                                     }
@@ -861,7 +1069,7 @@ export default function GameArena({
                                 title="Ketuk maskot penguin!"
                                 className="cursor-pointer bg-transparent border-0 p-0 shrink-0"
                             >
-                                <div className="relative w-16 sm:w-20 aspect-[3/4] select-none pointer-events-none drop-shadow-sm">
+                                <div className="relative w-20 sm:w-24 aspect-[3/4] select-none pointer-events-none drop-shadow-[0_6px_12px_rgba(22,38,62,0.14)]">
                                     <video
                                         src="/video/penguin-idle.webm?v=1"
                                         poster="/images/penguin-greet-poster.png?v=clean"
@@ -875,7 +1083,11 @@ export default function GameArena({
                                         }`}
                                     />
                                     <video
-                                        key={checkedState ? `enc-${qIndex}-${checkedState.isCorrect ? 'ok' : 'try'}` : 'enc-wait'}
+                                        key={
+                                            checkedState
+                                                ? `enc-${currentIndex}-${checkedState.isCorrect ? 'ok' : 'try'}`
+                                                : 'enc-wait'
+                                        }
                                         src="/video/penguin-encourage.webm?v=1"
                                         muted
                                         autoPlay={!!checkedState}
@@ -887,7 +1099,7 @@ export default function GameArena({
                                     />
                                 </div>
                             </button>
-                            <div className="relative bg-white/95 border-2 border-[#E2D9C5] rounded-2xl px-4 py-2.5 shadow-sm">
+                            <div className="relative bg-white/95 border-2 border-[#E2D9C5] rounded-2xl px-4 py-3 shadow-sm">
                                 <span
                                     aria-hidden="true"
                                     className="absolute -left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 bg-white border-l-2 border-b-2 border-[#E2D9C5] rotate-45"
@@ -898,258 +1110,316 @@ export default function GameArena({
                             </div>
                         </div>
 
-                        <div className="lp-sheet rounded-3xl p-5 sm:p-8">
-                            <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 pb-6 border-b border-[#EFE8D8]">
-                                <IllustrationPlate
-                                    name={currentQuestion.illustration_key || activeUnit?.icon_key || 'book'}
-                                    className="w-24 h-24 sm:w-28 sm:h-28 shrink-0"
-                                />
-                                <div className="text-center sm:text-left flex-1">
-                                    <span
-                                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${
-                                            currentQuestion.game_type === 'vocab'
-                                                ? 'bg-[#E6F7F1] text-[#157A58]'
-                                                : 'bg-[#FDEEE8] text-[#E86441]'
-                                        }`}
-                                    >
-                                        {currentQuestion.game_type === 'vocab' ? (
-                                            <>
-                                                <IconBook className="w-3.5 h-3.5" />
-                                                <span>Tebak Kosakata</span>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <IconPuzzle className="w-3.5 h-3.5" />
-                                                <span>Susun Kalimat Sederhana</span>
-                                            </>
-                                        )}
-                                    </span>
+                        {/* Lively Main Question Stage Card */}
+                        <div className="relative lp-sheet rounded-3xl overflow-hidden">
+                            <ConfettiBurst
+                                activeKey={checkedState?.isCorrect ? `ok-confetti-${currentIndex}` : ''}
+                            />
+                            <div
+                                className="h-2 w-full"
+                                style={{ backgroundColor: activeUnit?.theme_color || '#EE724D' }}
+                            />
 
-                                    <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#16263E] mt-2.5 leading-snug">
-                                        {currentQuestion.prompt_id}
-                                    </h2>
-
-                                    <p className="text-sm text-[#43546D] mt-1.5">
-                                        {currentQuestion.game_type === 'vocab'
-                                            ? 'Ketuk jawaban Bahasa Inggris yang tepat. Tombol speaker di tiap kartu dapat ditekan untuk mendengar suaranya.'
-                                            : 'Ketuk kata-kata Bahasa Inggris di bawah secara berurutan hingga membentuk kalimat yang benar.'}
-                                    </p>
-                                </div>
-                            </div>
-
-                            {currentQuestion.game_type === 'vocab' ? (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mt-6">
-                                    {vocabChoices.map((choice, idx) => {
-                                        const isRightChoice =
-                                            normalizeEnglishSentence(choice) ===
-                                            normalizeEnglishSentence(currentQuestion.english_text);
-                                        const isPicked = pickedVocab === choice;
-
-                                        let tileClass = 'lp-tile bg-white border-[#D5CBB6] text-[#16263E]';
-                                        if (checkedState) {
-                                            if (isRightChoice) {
-                                                tileClass =
-                                                    'bg-[#E6F4EE] border-2 border-[#157A58] text-[#0F5940] shadow-none';
-                                            } else if (isPicked) {
-                                                tileClass =
-                                                    'bg-[#FCE7E1] border-2 border-[#E86441] text-[#9E2B12] shadow-none';
-                                            } else {
-                                                tileClass =
-                                                    'bg-[#F8F5EC] border-2 border-[#E5DEC9] text-[#43546D] opacity-70 shadow-none';
-                                            }
-                                        }
-
-                                        return (
-                                            <div
-                                                key={`${choice}-${idx}`}
-                                                className={`rounded-2xl p-2 flex items-center gap-2 ${tileClass}`}
-                                            >
-                                                <button
-                                                    type="button"
-                                                    disabled={!!checkedState}
-                                                    onClick={() => handlePickVocab(choice)}
-                                                    className="flex-1 flex items-center gap-3 text-left px-3 py-3 rounded-xl cursor-pointer disabled:cursor-default"
-                                                >
-                                                    <span className="w-7 h-7 rounded-lg bg-[#FEF4DC] text-[#16263E] font-extrabold text-xs grid place-items-center shrink-0 tabular-nums">
-                                                        {idx + 1}
-                                                    </span>
-                                                    <span className="font-display text-xl font-bold">{choice}</span>
-                                                </button>
-
-                                                {isSpeechSupported() && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            speakEnglish(choice, { force: true });
-                                                        }}
-                                                        title={`Dengarkan pengucapan "${choice}"`}
-                                                        aria-label={`Dengarkan ${choice}`}
-                                                        className="p-2.5 rounded-xl bg-[#EDF8FC] hover:bg-[#16263E] hover:text-white text-[#16263E] transition cursor-pointer shrink-0"
-                                                    >
-                                                        <IconSpeaker className="w-4 h-4" />
-                                                    </button>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            ) : (
-                                <div className="mt-6">
-                                    <div className="rounded-2xl bg-[#F8FBFE] border-2 border-dashed border-[#B9CEDF] p-4 min-h-[86px] flex flex-wrap items-center gap-2.5">
-                                        {placedTiles.length === 0 ? (
-                                            <span className="text-sm font-bold text-[#43546D]">
-                                                Ketuk kata di bawah untuk mulai menyusun kalimat Bahasa Inggris...
-                                            </span>
-                                        ) : (
-                                            placedTiles.map((tile, idx) => (
-                                                <button
-                                                    key={tile.tileId}
-                                                    type="button"
-                                                    disabled={!!checkedState}
-                                                    onClick={() => handleRemovePlacedTile(tile.tileId)}
-                                                    className={`px-4 py-2.5 rounded-xl font-display text-lg font-bold shadow-sm transition cursor-pointer disabled:cursor-default ${
-                                                        SENTENCE_PILL_TONES[idx % SENTENCE_PILL_TONES.length]
-                                                    }`}
-                                                >
-                                                    {tile.word}
-                                                </button>
-                                            ))
-                                        )}
+                            <div className="p-5 sm:p-8">
+                                <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 pb-6 border-b border-[#EFE8D8]">
+                                    <div className="relative p-2.5 rounded-3xl bg-gradient-to-b from-[#FFFDF9] to-[#F7EFE0] border-2 border-[#E7DEC9] shadow-xs shrink-0">
+                                        <IllustrationPlate
+                                            name={currentQuestion.illustration_key || activeUnit?.icon_key || 'book'}
+                                            className="w-24 h-24 sm:w-28 sm:h-28"
+                                        />
                                     </div>
 
-                                    {!checkedState && placedTiles.length > 0 && (
-                                        <div className="flex items-center justify-end gap-3 mt-2.5">
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    playChime('tap');
-                                                    setPlacedTileIds((prev) => prev.slice(0, -1));
-                                                }}
-                                                className="text-xs font-extrabold text-[#43546D] hover:text-[#16263E] cursor-pointer"
+                                    <div className="text-center sm:text-left flex-1">
+                                        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                                            <span
+                                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${
+                                                    currentQuestion.game_type === 'vocab'
+                                                        ? 'bg-[#E6F7F1] text-[#157A58]'
+                                                        : 'bg-[#FDEEE8] text-[#E86441]'
+                                                }`}
                                             >
-                                                Hapus Kata Terakhir
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    playChime('tap');
-                                                    setPlacedTileIds([]);
-                                                }}
-                                                className="text-xs font-extrabold text-[#E86441] hover:underline cursor-pointer"
-                                            >
-                                                Kosongkan Semua
-                                            </button>
-                                        </div>
-                                    )}
+                                                {currentQuestion.game_type === 'vocab' ? (
+                                                    <>
+                                                        <IconBook className="w-3.5 h-3.5" />
+                                                        <span>Tebak Kosakata</span>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <IconPuzzle className="w-3.5 h-3.5" />
+                                                        <span>Susun Kalimat Sederhana</span>
+                                                    </>
+                                                )}
+                                            </span>
 
-                                    <div className="mt-5">
-                                        <p className="text-xs font-extrabold text-[#43546D] mb-2.5">
-                                            Kepingan Kata Bahasa Inggris:
+                                            {isSpeechSupported() && checkedState && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => triggerSpeakPrompt(currentQuestion.english_text)}
+                                                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EDF8FC] border border-[#BBE0EE] text-xs font-extrabold text-[#1E6091] cursor-pointer ${
+                                                        speakingPulse ? 'lp-sound-ring' : ''
+                                                    }`}
+                                                >
+                                                    <IconSpeaker className="w-3.5 h-3.5" />
+                                                    <span>Dengarkan Pelafalan</span>
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        <h2
+                                            key={`q-title-${currentIndex}`}
+                                            className="lp-pop font-display text-2xl sm:text-3xl font-bold text-[#16263E] mt-2.5 leading-snug"
+                                        >
+                                            {currentQuestion.prompt_id}
+                                        </h2>
+
+                                        <p className="text-sm text-[#43546D] mt-1.5">
+                                            {currentQuestion.game_type === 'vocab'
+                                                ? 'Ketuk kartu kosakata yang tepat. Tekan ikon speaker di tiap kartu untuk mendengar pelafalannya!'
+                                                : 'Susun kepingan magnet kata di bawah hingga membentuk kalimat Bahasa Inggris yang utuh!'}
                                         </p>
-                                        <div className="flex flex-wrap gap-2.5">
-                                            {wordBank.map((tile) => {
-                                                const used = placedTileIds.includes(tile.tileId);
-                                                return (
+                                    </div>
+                                </div>
+
+                                {currentQuestion.game_type === 'vocab' ? (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mt-6">
+                                        {vocabChoices.map((choice, idx) => {
+                                            const isRightChoice =
+                                                normalizeEnglishSentence(choice) ===
+                                                normalizeEnglishSentence(currentQuestion.english_text);
+                                            const isPicked = pickedVocab === choice;
+
+                                            const letterBadges = [
+                                                ['A', 'bg-[#FDEEE8] text-[#D84A2A] border-[#F5C5B8]'],
+                                                ['B', 'bg-[#EDF6FE] text-[#2563EB] border-[#C2DDF8]'],
+                                                ['C', 'bg-[#E6F7F1] text-[#157A58] border-[#B2E1D1]'],
+                                                ['D', 'bg-[#FEF8E6] text-[#B45309] border-[#F0D99B]'],
+                                            ];
+                                            const [badgeLetter, badgeTone] = letterBadges[idx % letterBadges.length];
+
+                                            let tileClass = 'lp-tile bg-white border-[#D5CBB6] text-[#16263E]';
+                                            if (checkedState) {
+                                                if (isRightChoice) {
+                                                    tileClass =
+                                                        'bg-[#E6F4EE] border-2 border-[#157A58] text-[#0F5940] shadow-xs';
+                                                } else if (isPicked) {
+                                                    tileClass =
+                                                        'bg-[#FCE7E1] border-2 border-[#E86441] text-[#9E2B12] shadow-none';
+                                                } else {
+                                                    tileClass =
+                                                        'bg-[#F8F5EC] border-2 border-[#E5DEC9] text-[#43546D] opacity-65 shadow-none';
+                                                }
+                                            }
+
+                                            return (
+                                                <div
+                                                    key={`${choice}-${idx}`}
+                                                    className={`rounded-2xl p-2 flex items-center gap-2 ${tileClass}`}
+                                                >
+                                                    <button
+                                                        type="button"
+                                                        disabled={!!checkedState}
+                                                        onClick={() => handlePickVocab(choice)}
+                                                        className="flex-1 flex items-center gap-3 text-left px-3 py-3 rounded-xl cursor-pointer disabled:cursor-default"
+                                                    >
+                                                        <span
+                                                            className={`w-8 h-8 rounded-xl border font-display font-bold text-sm grid place-items-center shrink-0 ${
+                                                                checkedState && isRightChoice
+                                                                    ? 'bg-[#157A58] text-white border-[#157A58]'
+                                                                    : badgeTone
+                                                            }`}
+                                                        >
+                                                            {checkedState && isRightChoice ? (
+                                                                <IconCheck className="w-4 h-4" />
+                                                            ) : (
+                                                                badgeLetter
+                                                            )}
+                                                        </span>
+                                                        <span className="font-display text-xl font-bold">{choice}</span>
+                                                    </button>
+
+                                                    {isSpeechSupported() && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                triggerSpeakPrompt(choice);
+                                                            }}
+                                                            title={`Dengarkan pengucapan "${choice}"`}
+                                                            aria-label={`Dengarkan ${choice}`}
+                                                            className="p-2.5 rounded-xl bg-[#EDF8FC] hover:bg-[#16263E] hover:text-white text-[#16263E] transition cursor-pointer shrink-0"
+                                                        >
+                                                            <IconSpeaker className="w-4 h-4" />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                ) : (
+                                    <div className="mt-6">
+                                        <div
+                                            className={`rounded-2xl p-4 min-h-[92px] border-2 flex flex-wrap items-center gap-2.5 transition ${
+                                                checkedState
+                                                    ? checkedState.isCorrect
+                                                        ? 'bg-[#E6F4EE] border-[#157A58]'
+                                                        : 'bg-[#FCE7E1] border-[#E86441]'
+                                                    : 'lp-magnetic-tray border-dashed border-[#A8C4DC]'
+                                            }`}
+                                        >
+                                            {placedTiles.length === 0 ? (
+                                                <span className="text-sm font-bold text-[#43546D]">
+                                                    Ketuk kepingan magnet kata di bawah untuk mulai merangkai kalimat...
+                                                </span>
+                                            ) : (
+                                                placedTiles.map((tile, idx) => (
                                                     <button
                                                         key={tile.tileId}
                                                         type="button"
-                                                        disabled={used || !!checkedState}
-                                                        onClick={() => handleTapBankTile(tile)}
-                                                        className={`px-4 py-2.5 rounded-xl font-display text-lg font-bold transition ${
-                                                            used
-                                                                ? 'bg-[#EFEADE] text-transparent border-2 border-dashed border-[#D5CBB6] cursor-default select-none'
-                                                                : 'lp-tile text-[#16263E] cursor-pointer'
+                                                        disabled={!!checkedState}
+                                                        onClick={() => handleRemovePlacedTile(tile.tileId)}
+                                                        className={`lp-pop px-4 py-2.5 rounded-xl font-display text-lg font-bold shadow-sm transition cursor-pointer disabled:cursor-default ${
+                                                            SENTENCE_PILL_TONES[idx % SENTENCE_PILL_TONES.length]
                                                         }`}
                                                     >
                                                         {tile.word}
                                                     </button>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-
-                                    {!checkedState && (
-                                        <div className="mt-6 flex justify-end">
-                                            <button
-                                                type="button"
-                                                disabled={placedTiles.length === 0}
-                                                onClick={handleCheckSentence}
-                                                className="lp-btn-primary disabled:opacity-45 px-6 py-3 rounded-xl font-display text-lg font-bold cursor-pointer"
-                                            >
-                                                Periksa Kalimat
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
-                            )}
-
-                            {checkedState && (
-                                <div
-                                    className={`mt-6 rounded-2xl p-5 border-2 lp-pop ${
-                                        checkedState.isCorrect
-                                            ? 'bg-[#E6F4EE] border-[#157A58] text-[#0F5940]'
-                                            : 'bg-[#FCE7E1] border-[#E86441] text-[#7D210D]'
-                                    }`}
-                                >
-                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                        <div className="space-y-1">
-                                            <div className="flex items-center gap-2">
-                                                <span
-                                                    className={`w-7 h-7 rounded-full grid place-items-center text-white ${
-                                                        checkedState.isCorrect ? 'bg-[#157A58]' : 'bg-[#E86441]'
-                                                    }`}
-                                                >
-                                                    {checkedState.isCorrect ? (
-                                                        <IconCheck className="w-4 h-4" />
-                                                    ) : (
-                                                        <IconClose className="w-4 h-4" />
-                                                    )}
-                                                </span>
-                                                <span className="font-display text-xl font-bold">
-                                                    {checkedState.isCorrect
-                                                        ? `Benar! +${checkedState.gained} Poin`
-                                                        : 'Belum tepat, ayo perhatikan bentuk benarnya:'}
-                                                </span>
-                                            </div>
-
-                                            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                                                <span className="font-display text-2xl font-bold text-[#16263E]">
-                                                    {currentQuestion.english_text}
-                                                </span>
-                                                {isSpeechSupported() && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            speakEnglish(currentQuestion.english_text, { force: true })
-                                                        }
-                                                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#D5CBB6] text-xs font-extrabold text-[#16263E] cursor-pointer hover:border-[#16263E]"
-                                                    >
-                                                        <IconSpeaker className="w-3.5 h-3.5" />
-                                                        <span>Dengar Ulang</span>
-                                                    </button>
-                                                )}
-                                            </div>
-
-                                            {currentQuestion.phonetic_hint && (
-                                                <p className="text-sm font-semibold text-[#16263E]/85 pt-0.5">
-                                                    {currentQuestion.phonetic_hint}
-                                                </p>
+                                                ))
                                             )}
                                         </div>
 
-                                        <button
-                                            type="button"
-                                            onClick={handleNextQuestion}
-                                            className="lp-btn-ink px-6 py-3 rounded-xl font-display text-base font-bold shrink-0 cursor-pointer"
-                                        >
-                                            {currentIndex + 1 < roundQuestions.length
-                                                ? 'Soal Berikutnya →'
-                                                : 'Lihat Hasil →'}
-                                        </button>
+                                        {!checkedState && placedTiles.length > 0 && (
+                                            <div className="flex items-center justify-end gap-3 mt-2.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        playChime('tap');
+                                                        setPlacedTileIds((prev) => prev.slice(0, -1));
+                                                    }}
+                                                    className="text-xs font-extrabold text-[#43546D] hover:text-[#16263E] cursor-pointer"
+                                                >
+                                                    Hapus Kata Terakhir
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        playChime('tap');
+                                                        setPlacedTileIds([]);
+                                                    }}
+                                                    className="text-xs font-extrabold text-[#E86441] hover:underline cursor-pointer"
+                                                >
+                                                    Kosongkan Semua
+                                                </button>
+                                            </div>
+                                        )}
+
+                                        <div className="mt-5">
+                                            <p className="text-xs font-extrabold text-[#43546D] mb-2.5">
+                                                Kepingan Magnet Kata Bahasa Inggris:
+                                            </p>
+                                            <div className="flex flex-wrap gap-2.5">
+                                                {wordBank.map((tile) => {
+                                                    const used = placedTileIds.includes(tile.tileId);
+                                                    return (
+                                                        <button
+                                                            key={tile.tileId}
+                                                            type="button"
+                                                            disabled={used || !!checkedState}
+                                                            onClick={() => handleTapBankTile(tile)}
+                                                            className={`px-4 py-2.5 rounded-xl font-display text-lg font-bold transition ${
+                                                                used
+                                                                    ? 'bg-[#EFEADE] text-transparent border-2 border-dashed border-[#D5CBB6] cursor-default select-none'
+                                                                    : 'lp-tile text-[#16263E] cursor-pointer'
+                                                            }`}
+                                                        >
+                                                            {tile.word}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+
+                                        {!checkedState && (
+                                            <div className="mt-6 flex justify-end">
+                                                <button
+                                                    type="button"
+                                                    disabled={placedTiles.length === 0}
+                                                    onClick={handleCheckSentence}
+                                                    className="lp-btn-primary disabled:opacity-45 px-6 py-3 rounded-xl font-display text-lg font-bold cursor-pointer"
+                                                >
+                                                    Periksa Kalimat
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
-                                </div>
-                            )}
+                                )}
+
+                                {checkedState && (
+                                    <div
+                                        className={`mt-6 rounded-2xl p-5 border-2 lp-pop ${
+                                            checkedState.isCorrect
+                                                ? 'bg-[#E6F4EE] border-[#157A58] text-[#0F5940]'
+                                                : 'bg-[#FCE7E1] border-[#E86441] text-[#7D210D]'
+                                        }`}
+                                    >
+                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                            <div className="space-y-1">
+                                                <div className="flex items-center gap-2">
+                                                    <span
+                                                        className={`w-7 h-7 rounded-full grid place-items-center text-white ${
+                                                            checkedState.isCorrect ? 'bg-[#157A58]' : 'bg-[#E86441]'
+                                                        }`}
+                                                    >
+                                                        {checkedState.isCorrect ? (
+                                                            <IconCheck className="w-4 h-4" />
+                                                        ) : (
+                                                            <IconClose className="w-4 h-4" />
+                                                        )}
+                                                    </span>
+                                                    <span className="font-display text-xl font-bold">
+                                                        {checkedState.isCorrect
+                                                            ? `Benar! +${checkedState.gained} Poin`
+                                                            : 'Belum tepat, ayo perhatikan bentuk benarnya:'}
+                                                    </span>
+                                                </div>
+
+                                                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                                                    <span className="font-display text-2xl font-bold text-[#16263E]">
+                                                        {currentQuestion.english_text}
+                                                    </span>
+                                                    {isSpeechSupported() && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                triggerSpeakPrompt(currentQuestion.english_text)
+                                                            }
+                                                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#D5CBB6] text-xs font-extrabold text-[#16263E] cursor-pointer hover:border-[#16263E]"
+                                                        >
+                                                            <IconSpeaker className="w-3.5 h-3.5" />
+                                                            <span>Dengar Ulang</span>
+                                                        </button>
+                                                    )}
+                                                </div>
+
+                                                {currentQuestion.phonetic_hint && (
+                                                    <p className="text-sm font-semibold text-[#16263E]/85 pt-0.5">
+                                                        {currentQuestion.phonetic_hint}
+                                                    </p>
+                                                )}
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                onClick={handleNextQuestion}
+                                                className="lp-btn-ink px-6 py-3 rounded-xl font-display text-base font-bold shrink-0 cursor-pointer"
+                                            >
+                                                {currentIndex + 1 < roundQuestions.length
+                                                    ? 'Soal Berikutnya →'
+                                                    : 'Lihat Hasil →'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     </div>
                 )}
@@ -1163,22 +1433,44 @@ export default function GameArena({
                             const stars = accuracy >= 85 ? 3 : accuracy >= 55 ? 2 : 1;
 
                             return (
-                                <div className="lp-sheet rounded-3xl p-6 sm:p-8">
+                                <div className="relative lp-sheet rounded-3xl p-6 sm:p-8 overflow-hidden">
+                                    <ConfettiBurst activeKey={`result-${scorePoints}-${correctTotal}`} />
+                                    <div
+                                        className="h-2 -mx-6 sm:-mx-8 -mt-6 sm:-mt-8 mb-6"
+                                        style={{ backgroundColor: activeUnit?.theme_color || '#EE724D' }}
+                                    />
+
                                     <div className="text-center pb-6 border-b border-[#EFE8D8]">
-                                        <img
-                                            src="/images/penguin-mascot.png"
-                                            alt="Maskot Penguin Merayakan"
-                                            className="w-28 h-auto mx-auto mb-2 lp-mascot-cheer"
+                                        <video
+                                            src={
+                                                accuracy >= 55
+                                                    ? '/video/penguin-encourage.webm?v=1'
+                                                    : '/video/penguin-idle.webm?v=1'
+                                            }
+                                            poster="/images/penguin-greet-poster.png?v=clean"
+                                            muted
+                                            autoPlay
+                                            loop
+                                            playsInline
+                                            aria-label="Maskot Penguin Merayakan"
+                                            className="w-28 sm:w-32 aspect-[3/4] object-contain mx-auto mb-2 pointer-events-none drop-shadow-[0_8px_16px_rgba(22,38,62,0.16)]"
                                         />
-                                        <div className="inline-flex items-center gap-2 mb-2">
+                                        <div className="inline-flex items-center gap-2.5 mb-2">
                                             {[1, 2, 3].map((n) => (
-                                                <IconStar
+                                                <span
                                                     key={n}
-                                                    filled={n <= stars}
-                                                    className={`w-10 h-10 ${
-                                                        n <= stars ? 'text-[#E09F1F]' : 'text-[#DFD7C5]'
-                                                    }`}
-                                                />
+                                                    className="lp-star-pop inline-block"
+                                                    style={{ animationDelay: `${(n - 1) * 140}ms` }}
+                                                >
+                                                    <IconStar
+                                                        filled={n <= stars}
+                                                        className={`w-11 h-11 ${
+                                                            n <= stars
+                                                                ? 'text-[#E09F1F] drop-shadow-[0_3px_6px_rgba(224,159,31,0.35)]'
+                                                                : 'text-[#DFD7C5]'
+                                                        }`}
+                                                    />
+                                                </span>
                                             ))}
                                         </div>
 
@@ -1306,9 +1598,14 @@ export default function GameArena({
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div className="flex items-center justify-between gap-3 mb-4">
-                            <h2 className="font-display text-2xl font-bold text-[#16263E]">Siapa yang Bermain?</h2>
+                            <h2 className="font-display text-2xl font-bold text-[#16263E]">
+                                {selectedMode === 'duel' || stage === 'duel'
+                                    ? 'Pilih 2 Siswa Penantang Duel'
+                                    : 'Siapa yang Bermain?'}
+                            </h2>
                             <button
                                 type="button"
+                                aria-label="Tutup dialog"
                                 onClick={() => setPlayerModalOpen(false)}
                                 className="p-2 rounded-xl bg-[#F5EFE0] text-[#16263E] cursor-pointer"
                             >
@@ -1316,52 +1613,126 @@ export default function GameArena({
                             </button>
                         </div>
 
-                        <button
-                            type="button"
-                            onClick={() => {
-                                playChime('tap');
-                                setActivePlayer(null);
-                                setPlayerModalOpen(false);
-                            }}
-                            className={`w-full text-left p-4 rounded-2xl border-2 mb-3 cursor-pointer transition ${
-                                activePlayer === null
-                                    ? 'bg-[#E6F7F1] border-[#16263E]'
-                                    : 'bg-white border-[#DDD4C0] hover:border-[#16263E]'
-                            }`}
-                        >
-                            <div className="font-display text-lg font-bold text-[#16263E]">Sesi Kelas (Bersama)</div>
-                            <div className="text-xs text-[#43546D]">
-                                Dimainkan bersama-sama di proyektor atau layar kelas
-                            </div>
-                        </button>
+                        {selectedMode === 'duel' || stage === 'duel' ? (
+                            <div className="space-y-4">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div className="p-3.5 rounded-2xl bg-[#FEF0ED] border border-[#F4C2B4]">
+                                        <div className="text-xs font-extrabold text-[#D84A2A] mb-2">
+                                            Pemain Kiri (Tim Oranye)
+                                        </div>
+                                        <div className="space-y-1.5 max-h-52 overflow-y-auto">
+                                            {studentsList.map((st) => (
+                                                <button
+                                                    key={`L-${st.id}`}
+                                                    type="button"
+                                                    disabled={secondPlayer?.id === st.id}
+                                                    onClick={() => {
+                                                        playChime('tap');
+                                                        setActivePlayer(st);
+                                                    }}
+                                                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-40 ${
+                                                        activePlayer?.id === st.id
+                                                            ? 'bg-[#EE724D] text-white'
+                                                            : 'bg-white text-[#16263E]'
+                                                    }`}
+                                                >
+                                                    {st.roll_number ? `${st.roll_number}. ` : ''}
+                                                    {st.name}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            {studentsList.map((student) => {
-                                const selected = activePlayer?.id === student.id;
-                                return (
+                                    <div className="p-3.5 rounded-2xl bg-[#E6F7F1] border border-[#B2E1D1]">
+                                        <div className="text-xs font-extrabold text-[#157A58] mb-2">
+                                            Pemain Kanan (Tim Mint)
+                                        </div>
+                                        <div className="space-y-1.5 max-h-52 overflow-y-auto">
+                                            {studentsList.map((st) => (
+                                                <button
+                                                    key={`R-${st.id}`}
+                                                    type="button"
+                                                    disabled={activePlayer?.id === st.id}
+                                                    onClick={() => {
+                                                        playChime('tap');
+                                                        setSecondPlayer(st);
+                                                    }}
+                                                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-40 ${
+                                                        secondPlayer?.id === st.id
+                                                            ? 'bg-[#157A58] text-white'
+                                                            : 'bg-white text-[#16263E]'
+                                                    }`}
+                                                >
+                                                    {st.roll_number ? `${st.roll_number}. ` : ''}
+                                                    {st.name}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="flex justify-end">
                                     <button
-                                        key={student.id}
                                         type="button"
-                                        onClick={() => {
-                                            playChime('tap');
-                                            setActivePlayer(student);
-                                            setPlayerModalOpen(false);
-                                        }}
-                                        className={`text-left px-4 py-3 rounded-xl border-2 cursor-pointer transition flex items-center justify-between gap-2 ${
-                                            selected
-                                                ? 'bg-[#16263E] text-white border-[#16263E]'
-                                                : 'bg-white text-[#16263E] border-[#DDD4C0] hover:border-[#16263E]'
-                                        }`}
+                                        onClick={() => setPlayerModalOpen(false)}
+                                        className="lp-btn-ink px-5 py-2.5 rounded-xl font-bold text-sm cursor-pointer"
                                     >
-                                        <span className="font-bold text-sm truncate">
-                                            {student.roll_number ? `${student.roll_number}. ` : ''}
-                                            {student.name}
-                                        </span>
-                                        {selected && <IconCheck className="w-4 h-4 shrink-0" />}
+                                        Selesai Pilih Penantang
                                     </button>
-                                );
-                            })}
-                        </div>
+                                </div>
+                            </div>
+                        ) : (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        playChime('tap');
+                                        setActivePlayer(null);
+                                        setPlayerModalOpen(false);
+                                    }}
+                                    className={`w-full text-left p-4 rounded-2xl border-2 mb-3 cursor-pointer transition ${
+                                        activePlayer === null
+                                            ? 'bg-[#E6F7F1] border-[#16263E]'
+                                            : 'bg-white border-[#DDD4C0] hover:border-[#16263E]'
+                                    }`}
+                                >
+                                    <div className="font-display text-lg font-bold text-[#16263E]">
+                                        Sesi Kelas (Bersama)
+                                    </div>
+                                    <div className="text-xs text-[#43546D]">
+                                        Dimainkan bersama-sama di proyektor atau layar kelas
+                                    </div>
+                                </button>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    {studentsList.map((student) => {
+                                        const selected = activePlayer?.id === student.id;
+                                        return (
+                                            <button
+                                                key={student.id}
+                                                type="button"
+                                                onClick={() => {
+                                                    playChime('tap');
+                                                    setActivePlayer(student);
+                                                    setPlayerModalOpen(false);
+                                                }}
+                                                className={`text-left px-4 py-3 rounded-xl border-2 cursor-pointer transition flex items-center justify-between gap-2 ${
+                                                    selected
+                                                        ? 'bg-[#16263E] text-white border-[#16263E]'
+                                                        : 'bg-white text-[#16263E] border-[#DDD4C0] hover:border-[#16263E]'
+                                                }`}
+                                            >
+                                                <span className="font-bold text-sm truncate">
+                                                    {student.roll_number ? `${student.roll_number}. ` : ''}
+                                                    {student.name}
+                                                </span>
+                                                {selected && <IconCheck className="w-4 h-4 shrink-0" />}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </>
+                        )}
                     </div>
                 </div>
             )}

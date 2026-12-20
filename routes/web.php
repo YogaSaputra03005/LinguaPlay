@@ -40,18 +40,28 @@ Route::prefix('api')->group(function () {
         Route::post('/teacher/classrooms', [TeacherController::class, 'classroomsStore']);
         Route::put('/teacher/classrooms/{id}', [TeacherController::class, 'classroomsUpdate']);
         Route::post('/teacher/classrooms/{id}/regenerate-code', [TeacherController::class, 'classroomsRegenerateCode']);
+        Route::post('/teacher/classrooms/{id}/promote', [TeacherController::class, 'classroomsPromote']);
         Route::delete('/teacher/classrooms/{id}', [TeacherController::class, 'classroomsDestroy']);
 
         Route::post('/teacher/units/copy-template', [TeacherController::class, 'copyTemplate']);
+        Route::get('/teacher/school-units', [TeacherController::class, 'schoolUnitsIndex']);
+        Route::post('/teacher/school-units/{id}/copy', [TeacherController::class, 'copySchoolUnit']);
         Route::post('/teacher/units', [TeacherController::class, 'unitsStore']);
         Route::put('/teacher/units/{id}', [TeacherController::class, 'unitsUpdate']);
+        Route::post('/teacher/units/{id}/duplicate', [TeacherController::class, 'unitsDuplicate']);
         Route::delete('/teacher/units/{id}', [TeacherController::class, 'unitsDestroy']);
 
+        Route::post('/teacher/units/{unitId}/materials', [TeacherController::class, 'materialsStore']);
+        Route::delete('/teacher/materials/{id}', [TeacherController::class, 'materialsDestroy']);
+
         Route::post('/teacher/units/{unitId}/questions', [TeacherController::class, 'questionsStore']);
+        Route::put('/teacher/questions/{id}', [TeacherController::class, 'questionsUpdate']);
         Route::delete('/teacher/questions/{id}', [TeacherController::class, 'questionsDestroy']);
 
         Route::get('/teacher/classrooms/{classroomId}/students', [TeacherController::class, 'studentsIndex']);
         Route::post('/teacher/classrooms/{classroomId}/students', [TeacherController::class, 'studentsStore']);
+        Route::post('/teacher/classrooms/{classroomId}/students/reorder-roll', [TeacherController::class, 'studentsReorderRoll']);
+        Route::put('/teacher/students/{id}', [TeacherController::class, 'studentsUpdate']);
         Route::delete('/teacher/students/{id}', [TeacherController::class, 'studentsDestroy']);
 
         Route::post('/teacher/students/{studentId}/parent', [TeacherController::class, 'parentStore']);
@@ -59,7 +69,14 @@ Route::prefix('api')->group(function () {
         Route::post('/teacher/students/{studentId}/parent/reset-password', [TeacherController::class, 'parentResetPassword']);
         Route::delete('/teacher/students/{studentId}/parent', [TeacherController::class, 'parentDestroy']);
 
+        Route::put('/teacher/sessions/{id}/reassign', [TeacherController::class, 'sessionsReassign']);
         Route::delete('/teacher/sessions/{id}', [TeacherController::class, 'sessionsDestroy']);
+
+        Route::get('/teacher/classrooms/{classroomId}/attendances', [TeacherController::class, 'attendancesIndex']);
+        Route::post('/teacher/classrooms/{classroomId}/attendances', [TeacherController::class, 'attendancesStore']);
+
+        Route::get('/teacher/backup', [TeacherController::class, 'backupExport']);
+        Route::post('/teacher/backup/restore', [TeacherController::class, 'backupRestore']);
 
         Route::get('/parent/summary', [ParentController::class, 'summary']);
     });
