@@ -291,7 +291,7 @@ export function DuelTugArena({
 
                     <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#FEF4DC] border border-[#F0D18A] text-xs font-extrabold text-[#8A5A19] mb-2">
                         <IconStar className="w-4 h-4 text-[#E09F1F]" filled />
-                        <span>Hasil Duel Tarik Tambang Bahasa Inggris</span>
+                        <span>Hasil Duel Kosakata Bahasa Inggris</span>
                     </div>
 
                     <h2 className="font-display text-3xl sm:text-4xl font-bold text-[#16263E]">
@@ -436,7 +436,7 @@ export function DuelTugArena({
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
                         <IllustrationPlate
                             name={currentQ.illustration_key || unit?.icon_key || 'book'}
-                            className="w-20 h-20 sm:w-24 sm:h-24 shrink-0"
+                            className="w-24 h-24 sm:w-28 sm:h-28 shrink-0"
                         />
                         <div className="text-center sm:text-left">
                             <span className="text-xs font-extrabold text-[#E86441]">
@@ -576,7 +576,7 @@ export function InteractiveStudyStage({ unit, onCompleteInteractive, onBackToBro
                     playsInline
                     className="w-28 aspect-[3/4] object-contain mx-auto mb-2 pointer-events-none"
                 />
-                <h2 className="font-display text-3xl font-bold text-[#16263E]">Belajar Interaktif Selesai!</h2>
+                <h2 className="font-display text-3xl font-bold text-[#16263E]">Kartu Suara & Latihan Selesai!</h2>
                 <p className="text-sm font-semibold text-[#43546D] mt-1">
                     Kamu sudah mempelajari dan melafalkan seluruh <strong>{questions.length}</strong> materi pada topik{' '}
                     <strong className="text-[#16263E]">{unit?.title}</strong>.
@@ -638,7 +638,7 @@ export function InteractiveStudyStage({ unit, onCompleteInteractive, onBackToBro
                     <div className="p-6 sm:p-8 text-center space-y-5">
                         <IllustrationPlate
                             name={currentItem.illustration_key || unit?.icon_key || 'book'}
-                            className="w-28 h-28 sm:w-32 sm:h-32 mx-auto"
+                            className="w-36 h-36 sm:w-40 sm:h-40 mx-auto"
                         />
 
                         <div>
@@ -711,7 +711,7 @@ export function InteractiveStudyStage({ unit, onCompleteInteractive, onBackToBro
                     <div className="flex items-center gap-4">
                         <IllustrationPlate
                             name={currentItem.illustration_key || unit?.icon_key || 'book'}
-                            className="w-20 h-20 shrink-0"
+                            className="w-24 h-24 shrink-0"
                         />
                         <div>
                             <span className="text-xs font-extrabold text-[#157A58]">Pilih Bahasa Inggris yang sesuai:</span>
@@ -877,7 +877,7 @@ export function MaterialBoardStage({ unit, onStartPractice, onBackToBrowse }) {
                                 Materi Kelas {unit?.grade} · Semester {unit?.semester || 1}
                             </span>
                             <span className="text-xs font-bold text-[#64748B]">
-                                Baca bahan ajar, dengarkan pelafalan, atau buka Papan Coret Kelas
+                                Baca ringkasan Inggris, dengarkan pelafalan, atau buka Papan Catatan Kelas
                             </span>
                         </div>
                         <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#16263E] mt-2">
@@ -898,7 +898,7 @@ export function MaterialBoardStage({ unit, onStartPractice, onBackToBrowse }) {
                                     : 'bg-[#FEF8E6] text-[#16263E] border-[#F0D99B] hover:border-[#16263E]'
                             }`}
                         >
-                            {boardOpen ? 'Tutup Papan Coret' : 'Papan Coret Kelas'}
+                            {boardOpen ? 'Tutup Papan Catatan' : 'Papan Catatan Kelas'}
                         </button>
                         <button
                             type="button"
@@ -917,7 +917,7 @@ export function MaterialBoardStage({ unit, onStartPractice, onBackToBrowse }) {
                 <div className="lp-sheet rounded-3xl p-4 sm:p-5 space-y-3 lp-pop">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-display font-bold text-sm text-[#16263E]">
-                            Papan Coret Guru & Siswa (Tulis contoh kata / garis bawahi di layar kelas)
+                            Papan Catatan Guru & Siswa (Tulis contoh kata / garis bawahi di layar kelas)
                         </span>
                         <div className="flex items-center gap-2">
                             {[

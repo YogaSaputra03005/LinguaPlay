@@ -250,7 +250,7 @@ export default function GameArena({
                 score_points: pts,
                 details: log,
             });
-            onNotify?.(`Sesi ${gameType === 'duel' ? 'Duel Kelas' : 'Belajar Interaktif'} tersimpan ke kelas.`);
+            onNotify?.(`Sesi ${gameType === 'duel' ? 'Duel Kosakata' : 'Kartu Suara & Latihan'} tersimpan ke kelas.`);
             onSessionRecorded?.();
         } catch (err) {
             onNotify?.(err.message || 'Gagal menyimpan hasil sesi.');
@@ -586,7 +586,7 @@ export default function GameArena({
                             </p>
                             <p className="text-sm text-[#43546D]">
                                 {classroomContext.school?.name ? `${classroomContext.school.name} · ` : ''}
-                                Setiap sesi permainan, duel, & belajar interaktif otomatis tercatat ke rekap guru.
+                                Setiap sesi permainan, duel kosakata, & kartu suara otomatis tercatat ke rekap guru.
                             </p>
                         </div>
 
@@ -695,22 +695,22 @@ export default function GameArena({
                                             },
                                             {
                                                 id: 'duel',
-                                                title: 'Duel Tarik Tambang',
-                                                desc: 'Main berdua (kiri vs kanan) adu cepat kosakata',
+                                                title: 'Duel Kosakata',
+                                                desc: 'Adu cepat 2 pemain tebak & terjemah kata',
                                                 icon: <IconUsers className="w-5 h-5 text-[#5D66B8]" />,
                                                 idleTone: 'bg-[#F0EFFD] border-[#CFCBF4]',
                                             },
                                             {
                                                 id: 'interactive',
-                                                title: 'Belajar Interaktif',
-                                                desc: 'Kartu suara & latihan bertahap sampai paham',
+                                                title: 'Kartu Suara & Latihan',
+                                                desc: 'Dengar pelafalan lalu latihan bertahap',
                                                 icon: <IconSpeaker className="w-5 h-5 text-[#2563EB]" />,
                                                 idleTone: 'bg-[#EDF6FE] border-[#C2DDF8]',
                                             },
                                             {
                                                 id: 'material',
-                                                title: 'Materi & Papan Coret',
-                                                desc: 'Baca bahan ajar, kosakata, & papan tulis kelas',
+                                                title: 'Buku Materi & Catatan',
+                                                desc: 'Baca ringkasan Inggris, kosakata & papan',
                                                 icon: <IconBook className="w-5 h-5 text-[#B45309]" />,
                                                 idleTone: 'bg-[#FDF6EA] border-[#EDD6AE]',
                                             },
@@ -901,7 +901,7 @@ export default function GameArena({
                                                                 {selectedMode === 'duel'
                                                                     ? 'Mulai Duel'
                                                                     : selectedMode === 'interactive'
-                                                                      ? 'Mulai Belajar'
+                                                                      ? 'Mulai Latihan'
                                                                       : selectedMode === 'material'
                                                                         ? 'Buka Materi'
                                                                         : 'Mulai Main'}
@@ -1122,10 +1122,10 @@ export default function GameArena({
 
                             <div className="p-5 sm:p-8">
                                 <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 pb-6 border-b border-[#EFE8D8]">
-                                    <div className="relative p-2.5 rounded-3xl bg-gradient-to-b from-[#FFFDF9] to-[#F7EFE0] border-2 border-[#E7DEC9] shadow-xs shrink-0">
+                                    <div className="relative p-1.5 rounded-3xl bg-gradient-to-b from-[#FFFDF9] to-[#F7EFE0] border-2 border-[#E7DEC9] shadow-xs shrink-0">
                                         <IllustrationPlate
                                             name={currentQuestion.illustration_key || activeUnit?.icon_key || 'book'}
-                                            className="w-24 h-24 sm:w-28 sm:h-28"
+                                            className="w-28 h-28 sm:w-32 sm:h-32"
                                         />
                                     </div>
 

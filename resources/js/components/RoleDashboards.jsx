@@ -1377,9 +1377,9 @@ export function ParentDashboard({ auth, onLogout, onUserUpdated, onGoHome, onNot
                                                             : s.game_type === 'sentence'
                                                               ? 'Susun Kalimat'
                                                               : s.game_type === 'duel'
-                                                                ? 'Duel Kelas'
+                                                                ? 'Duel Kosakata'
                                                                 : s.game_type === 'interactive'
-                                                                  ? 'Belajar Interaktif'
+                                                                  ? 'Kartu Suara & Latihan'
                                                                   : 'Latihan Lengkap'}{' '}
                                                         · {s.played_at}
                                                     </div>

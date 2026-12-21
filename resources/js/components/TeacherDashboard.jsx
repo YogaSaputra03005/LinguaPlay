@@ -59,8 +59,8 @@ const GAME_TYPE_LABELS = {
     vocab: 'Kosakata',
     sentence: 'Susun Kalimat',
     mixed: 'Paket Lengkap',
-    duel: 'Duel Kelas',
-    interactive: 'Belajar Interaktif',
+    duel: 'Duel Kosakata',
+    interactive: 'Kartu Suara & Latihan',
 };
 
 const LEVEL_LABELS = {
@@ -680,7 +680,7 @@ export default function TeacherDashboard({
 
                                                 <div className="flex items-center justify-between pt-3 border-t border-[#EFE8D8]">
                                                     <span className="text-xs font-bold text-[#43546D]">
-                                                        Tersedia Paket Lengkap, Duel Kelas & Materi
+                                                        Tersedia Paket Lengkap, Duel Kosakata & Materi
                                                     </span>
                                                     <button
                                                         type="button"
@@ -1524,7 +1524,7 @@ export default function TeacherDashboard({
                                                             />
                                                             <textarea
                                                                 rows={3}
-                                                                placeholder="Catatan ringkas materi Bahasa Inggris (ditampilkan pada mode Materi & Papan Coret di kelas)"
+                                                                placeholder="Catatan ringkas materi Bahasa Inggris (ditampilkan pada mode Buku Materi & Catatan di kelas)"
                                                                 value={unitSummaryNotes}
                                                                 onChange={(e) => setUnitSummaryNotes(e.target.value)}
                                                                 className="w-full p-3 rounded-xl bg-white border border-[#D5CBB6] text-xs font-semibold"
