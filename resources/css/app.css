@@ -281,6 +281,42 @@ html {
     background-size: 18px 18px;
 }
 
+.lp-storybook-cover {
+    background: linear-gradient(180deg, #F2C25B 0%, #E2A636 100%);
+    border: 2px solid #CE9124;
+    box-shadow:
+        0 9px 0 #39678E,
+        0 22px 40px -10px rgba(22, 38, 62, 0.26);
+}
+
+.lp-storybook-page-left {
+    background: linear-gradient(90deg, #FFFDF8 0%, #FFFDF8 86%, #EFE6D6 100%);
+    box-shadow: inset -14px 0 22px -14px rgba(22, 38, 62, 0.18);
+}
+
+.lp-storybook-page-right {
+    background: linear-gradient(270deg, #FFFDF8 0%, #FFFDF8 86%, #EFE6D6 100%);
+    box-shadow: inset 14px 0 22px -14px rgba(22, 38, 62, 0.18);
+}
+
+@media (min-width: 768px) {
+    .lp-storybook-page-left {
+        border-top-right-radius: 26px;
+        border-bottom-right-radius: 20px;
+    }
+
+    .lp-storybook-page-right {
+        border-top-left-radius: 26px;
+        border-bottom-left-radius: 20px;
+    }
+}
+
+.lp-storybook-ribbon {
+    background: linear-gradient(90deg, #3CA3AB 0%, #52BDC5 55%, #2D838A 100%);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 88%, 0 100%);
+    filter: drop-shadow(0 5px 7px rgba(22, 38, 62, 0.2));
+}
+
 @media (prefers-reduced-motion: reduce) {
     .lp-pop,
     .lp-mascot-float,

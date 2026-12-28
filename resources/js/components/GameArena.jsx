@@ -976,453 +976,589 @@ export default function GameArena({
                     />
                 )}
 
-                {stage === 'play' && currentQuestion && (
-                    <div className="max-w-3xl mx-auto lp-pop">
-                        {/* Lively Milestone Progress & Score Banner */}
-                        <div className="lp-sheet rounded-3xl overflow-hidden mb-5">
-                            <div
-                                className="h-1.5 w-full"
-                                style={{ backgroundColor: activeUnit?.theme_color || '#16263E' }}
-                            />
-                            <div className="p-4 sm:p-5">
-                                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                                    <div className="flex items-center gap-2.5 flex-wrap">
-                                        <span
-                                            className="px-3 py-0.5 rounded-full text-xs font-extrabold text-white tabular-nums"
-                                            style={{ backgroundColor: activeUnit?.theme_color || '#16263E' }}
+                {stage === 'play' && currentQuestion && (() => {
+                    const isStorybookSpread = Number(activeUnit?.grade) === 1;
+
+                    const renderModeBadge = () => (
+                        <span
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-extrabold ${
+                                currentQuestion.game_type === 'vocab'
+                                    ? 'bg-[#E6F7F1] text-[#157A58]'
+                                    : 'bg-[#FDEEE8] text-[#E86441]'
+                            }`}
+                        >
+                            {currentQuestion.game_type === 'vocab' ? (
+                                <>
+                                    <IconBook className="w-3.5 h-3.5" />
+                                    <span>Tebak Kosakata</span>
+                                </>
+                            ) : (
+                                <>
+                                    <IconPuzzle className="w-3.5 h-3.5" />
+                                    <span>Susun Kalimat Sederhana</span>
+                                </>
+                            )}
+                        </span>
+                    );
+
+                    const renderVocabGrid = (singleColumn = false) => (
+                        <div className={`grid gap-3.5 ${singleColumn ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2 mt-6'}`}>
+                            {vocabChoices.map((choice, idx) => {
+                                const isRightChoice =
+                                    normalizeEnglishSentence(choice) ===
+                                    normalizeEnglishSentence(currentQuestion.english_text);
+                                const isPicked = pickedVocab === choice;
+
+                                const letterBadges = singleColumn
+                                    ? [
+                                          ['A', 'bg-[#EE6F4E] text-white border-[#EE6F4E]'],
+                                          ['B', 'bg-[#59A2E4] text-white border-[#59A2E4]'],
+                                          ['C', 'bg-[#3BB285] text-white border-[#3BB285]'],
+                                          ['D', 'bg-[#E9A92C] text-white border-[#E9A92C]'],
+                                      ]
+                                    : [
+                                          ['A', 'bg-[#FDEEE8] text-[#D84A2A] border-[#F5C5B8]'],
+                                          ['B', 'bg-[#EDF6FE] text-[#2563EB] border-[#C2DDF8]'],
+                                          ['C', 'bg-[#E6F7F1] text-[#157A58] border-[#B2E1D1]'],
+                                          ['D', 'bg-[#FEF8E6] text-[#B45309] border-[#F0D99B]'],
+                                      ];
+                                const [badgeLetter, badgeTone] = letterBadges[idx % letterBadges.length];
+
+                                let tileClass = 'lp-tile bg-white border-[#E3DAC6] text-[#16263E]';
+                                if (checkedState) {
+                                    if (isRightChoice) {
+                                        tileClass = 'bg-[#E6F4EE] border-2 border-[#157A58] text-[#0F5940] shadow-xs';
+                                    } else if (isPicked) {
+                                        tileClass = 'bg-[#FCE7E1] border-2 border-[#E86441] text-[#9E2B12] shadow-none';
+                                    } else {
+                                        tileClass =
+                                            'bg-[#F8F5EC] border-2 border-[#E5DEC9] text-[#43546D] opacity-65 shadow-none';
+                                    }
+                                }
+
+                                return (
+                                    <div
+                                        key={`${choice}-${idx}`}
+                                        className={`rounded-2xl p-2 flex items-center gap-2 ${tileClass}`}
+                                    >
+                                        <button
+                                            type="button"
+                                            disabled={!!checkedState}
+                                            onClick={() => handlePickVocab(choice)}
+                                            className="flex-1 flex items-center gap-3.5 text-left px-3 py-2.5 rounded-xl cursor-pointer disabled:cursor-default"
                                         >
-                                            Kelas {activeUnit?.grade || 1}
-                                        </span>
-                                        <span className="font-display font-bold text-base sm:text-lg text-[#16263E]">
-                                            {activeUnit?.title}
-                                        </span>
-                                    </div>
-
-                                    <div className="relative flex items-center gap-2.5">
-                                        {floatPointKey && (
                                             <span
-                                                key={floatPointKey}
-                                                className="lp-float-points pointer-events-none absolute -top-7 right-1 px-2.5 py-0.5 rounded-full bg-[#157A58] text-white font-display font-bold text-xs shadow-sm"
+                                                className={`w-9 h-9 rounded-xl border font-display font-bold text-sm grid place-items-center shrink-0 ${
+                                                    checkedState && isRightChoice
+                                                        ? 'bg-[#157A58] text-white border-[#157A58]'
+                                                        : badgeTone
+                                                }`}
                                             >
-                                                +{floatPointValue} Poin!
+                                                {checkedState && isRightChoice ? (
+                                                    <IconCheck className="w-4 h-4" />
+                                                ) : (
+                                                    badgeLetter
+                                                )}
                                             </span>
-                                        )}
-                                        {streak >= 2 && (
-                                            <span className="px-3 py-1 rounded-full bg-[#FEF4DC] border-2 border-[#E09F1F] text-xs font-extrabold text-[#8A5A19] tabular-nums shadow-2xs lp-pop">
-                                                Kombo {streak}x
-                                            </span>
-                                        )}
-                                        <div className="px-3.5 py-1.5 rounded-2xl bg-[#16263E] text-white font-display font-bold text-sm tabular-nums shadow-xs flex items-center gap-1.5">
-                                            <IconStar className="w-4 h-4 text-[#F2B538]" filled />
-                                            <span>{scorePoints} Poin</span>
-                                        </div>
-                                    </div>
-                                </div>
+                                            <span className="font-display text-xl font-bold">{choice}</span>
+                                        </button>
 
-                                {/* Stepping-Stone Milestone Dots */}
-                                <div className="flex items-center gap-1.5">
-                                    {roundQuestions.map((_, idx) => {
-                                        const logItem = answersLog[idx];
-                                        const isCurrent = idx === currentIndex;
-                                        let nodeClass = 'bg-[#EFEADE] text-[#64748B] border-[#DDD4C0]';
-                                        if (logItem) {
-                                            nodeClass = logItem.ok
-                                                ? 'bg-[#157A58] text-white border-[#157A58]'
-                                                : 'bg-[#E86441] text-white border-[#E86441]';
-                                        } else if (isCurrent) {
-                                            nodeClass =
-                                                'bg-[#FEF4DC] text-[#16263E] border-[#E09F1F] ring-2 ring-[#F2C97D] scale-105';
-                                        }
+                                        {isSpeechSupported() && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    triggerSpeakPrompt(choice);
+                                                }}
+                                                title={`Dengarkan pengucapan "${choice}"`}
+                                                aria-label={`Dengarkan ${choice}`}
+                                                className={`p-2.5 transition cursor-pointer shrink-0 ${
+                                                    singleColumn
+                                                        ? 'rounded-full bg-[#59A2E4] hover:bg-[#16263E] text-white shadow-xs'
+                                                        : 'rounded-xl bg-[#EDF8FC] hover:bg-[#16263E] hover:text-white text-[#16263E]'
+                                                }`}
+                                            >
+                                                <IconSpeaker className="w-4 h-4" />
+                                            </button>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    );
+
+                    const renderSentenceStage = () => (
+                        <div className={isStorybookSpread ? '' : 'mt-6'}>
+                            <div
+                                className={`rounded-2xl p-4 min-h-[92px] border-2 flex flex-wrap items-center gap-2.5 transition ${
+                                    checkedState
+                                        ? checkedState.isCorrect
+                                            ? 'bg-[#E6F4EE] border-[#157A58]'
+                                            : 'bg-[#FCE7E1] border-[#E86441]'
+                                        : 'lp-magnetic-tray border-dashed border-[#A8C4DC]'
+                                }`}
+                            >
+                                {placedTiles.length === 0 ? (
+                                    <span className="text-sm font-bold text-[#43546D]">
+                                        Ketuk kepingan magnet kata di bawah untuk mulai merangkai kalimat...
+                                    </span>
+                                ) : (
+                                    placedTiles.map((tile, idx) => (
+                                        <button
+                                            key={tile.tileId}
+                                            type="button"
+                                            disabled={!!checkedState}
+                                            onClick={() => handleRemovePlacedTile(tile.tileId)}
+                                            className={`lp-pop px-4 py-2.5 rounded-xl font-display text-lg font-bold shadow-sm transition cursor-pointer disabled:cursor-default ${
+                                                SENTENCE_PILL_TONES[idx % SENTENCE_PILL_TONES.length]
+                                            }`}
+                                        >
+                                            {tile.word}
+                                        </button>
+                                    ))
+                                )}
+                            </div>
+
+                            {!checkedState && placedTiles.length > 0 && (
+                                <div className="flex items-center justify-end gap-3 mt-2.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            playChime('tap');
+                                            setPlacedTileIds((prev) => prev.slice(0, -1));
+                                        }}
+                                        className="text-xs font-extrabold text-[#43546D] hover:text-[#16263E] cursor-pointer"
+                                    >
+                                        Hapus Kata Terakhir
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            playChime('tap');
+                                            setPlacedTileIds([]);
+                                        }}
+                                        className="text-xs font-extrabold text-[#E86441] hover:underline cursor-pointer"
+                                    >
+                                        Kosongkan Semua
+                                    </button>
+                                </div>
+                            )}
+
+                            <div className="mt-5">
+                                <p className="text-xs font-extrabold text-[#43546D] mb-2.5">
+                                    Kepingan Magnet Kata Bahasa Inggris:
+                                </p>
+                                <div className="flex flex-wrap gap-2.5">
+                                    {wordBank.map((tile) => {
+                                        const used = placedTileIds.includes(tile.tileId);
                                         return (
-                                            <div key={idx} className="flex-1 flex items-center gap-1.5">
-                                                <div
-                                                    className={`w-full h-7 rounded-xl border-2 font-display text-xs font-bold grid place-items-center transition-all tabular-nums ${nodeClass}`}
-                                                >
-                                                    {logItem ? (
-                                                        logItem.ok ? (
-                                                            <IconCheck className="w-3.5 h-3.5" />
-                                                        ) : (
-                                                            idx + 1
-                                                        )
-                                                    ) : (
-                                                        idx + 1
-                                                    )}
-                                                </div>
-                                            </div>
+                                            <button
+                                                key={tile.tileId}
+                                                type="button"
+                                                disabled={used || !!checkedState}
+                                                onClick={() => handleTapBankTile(tile)}
+                                                className={`px-4 py-2.5 rounded-xl font-display text-lg font-bold transition ${
+                                                    used
+                                                        ? 'bg-[#EFEADE] text-transparent border-2 border-dashed border-[#D5CBB6] cursor-default select-none'
+                                                        : 'lp-tile text-[#16263E] cursor-pointer'
+                                                }`}
+                                            >
+                                                {tile.word}
+                                            </button>
                                         );
                                     })}
                                 </div>
                             </div>
-                        </div>
 
-                        {/* Expressive Penguin Companion Strip */}
-                        <div className="flex items-center gap-3.5 mb-4 px-1">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    if (currentQuestion?.english_text && checkedState) {
-                                        triggerSpeakPrompt(currentQuestion.english_text);
-                                    } else {
-                                        playPenguinVoice('encourage', { force: true });
-                                    }
-                                }}
-                                title="Ketuk maskot penguin!"
-                                className="cursor-pointer bg-transparent border-0 p-0 shrink-0"
-                            >
-                                <div className="relative w-20 sm:w-24 aspect-[3/4] select-none pointer-events-none drop-shadow-[0_6px_12px_rgba(22,38,62,0.14)]">
-                                    <video
-                                        src="/video/penguin-idle.webm?v=1"
-                                        poster="/images/penguin-greet-poster.png?v=clean"
-                                        muted
-                                        autoPlay
-                                        loop
-                                        playsInline
-                                        aria-label="Maskot Penguin LinguaPlay berkedip"
-                                        className={`absolute inset-0 w-full h-full object-contain transform-gpu transition-opacity duration-150 ${
-                                            checkedState ? 'opacity-0' : 'opacity-100'
-                                        }`}
-                                    />
-                                    <video
-                                        key={
-                                            checkedState
-                                                ? `enc-${currentIndex}-${checkedState.isCorrect ? 'ok' : 'try'}`
-                                                : 'enc-wait'
-                                        }
-                                        src="/video/penguin-encourage.webm?v=1"
-                                        muted
-                                        autoPlay={!!checkedState}
-                                        playsInline
-                                        aria-label="Maskot Penguin memberi semangat"
-                                        className={`absolute inset-0 w-full h-full object-contain transform-gpu transition-opacity duration-150 ${
-                                            checkedState ? 'opacity-100' : 'opacity-0'
-                                        }`}
-                                    />
+                            {!checkedState && (
+                                <div className="mt-6 flex justify-end">
+                                    <button
+                                        type="button"
+                                        disabled={placedTiles.length === 0}
+                                        onClick={handleCheckSentence}
+                                        className="lp-btn-primary disabled:opacity-45 px-6 py-3 rounded-xl font-display text-lg font-bold cursor-pointer"
+                                    >
+                                        Periksa Kalimat
+                                    </button>
                                 </div>
-                            </button>
-                            <div className="relative bg-white/95 border-2 border-[#E2D9C5] rounded-2xl px-4 py-3 shadow-sm">
-                                <span
-                                    aria-hidden="true"
-                                    className="absolute -left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 bg-white border-l-2 border-b-2 border-[#E2D9C5] rotate-45"
-                                />
-                                <p className="text-xs sm:text-sm font-extrabold text-[#16263E] relative">
-                                    {mascotMessage}
-                                </p>
-                            </div>
+                            )}
                         </div>
+                    );
 
-                        {/* Lively Main Question Stage Card */}
-                        <div className="relative lp-sheet rounded-3xl overflow-hidden">
-                            <ConfettiBurst
-                                activeKey={checkedState?.isCorrect ? `ok-confetti-${currentIndex}` : ''}
-                            />
+                    const renderFeedbackBanner = () =>
+                        checkedState && (
                             <div
-                                className="h-2 w-full"
-                                style={{ backgroundColor: activeUnit?.theme_color || '#EE724D' }}
-                            />
-
-                            <div className="p-5 sm:p-8">
-                                <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 pb-6 border-b border-[#EFE8D8]">
-                                    <div className="relative p-1.5 rounded-3xl bg-gradient-to-b from-[#FFFDF9] to-[#F7EFE0] border-2 border-[#E7DEC9] shadow-xs shrink-0">
-                                        <IllustrationPlate
-                                            name={currentQuestion.illustration_key || activeUnit?.icon_key || 'book'}
-                                            className="w-28 h-28 sm:w-32 sm:h-32"
-                                        />
-                                    </div>
-
-                                    <div className="text-center sm:text-left flex-1">
-                                        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                                className={`mt-5 rounded-2xl p-4 sm:p-5 border-2 lp-pop ${
+                                    checkedState.isCorrect
+                                        ? 'bg-[#E6F4EE] border-[#157A58] text-[#0F5940]'
+                                        : 'bg-[#FCE7E1] border-[#E86441] text-[#7D210D]'
+                                }`}
+                            >
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                    <div className="space-y-1">
+                                        <div className="flex items-center gap-2">
                                             <span
-                                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold ${
-                                                    currentQuestion.game_type === 'vocab'
-                                                        ? 'bg-[#E6F7F1] text-[#157A58]'
-                                                        : 'bg-[#FDEEE8] text-[#E86441]'
+                                                className={`w-7 h-7 rounded-full grid place-items-center text-white shrink-0 ${
+                                                    checkedState.isCorrect ? 'bg-[#157A58]' : 'bg-[#E86441]'
                                                 }`}
                                             >
-                                                {currentQuestion.game_type === 'vocab' ? (
-                                                    <>
-                                                        <IconBook className="w-3.5 h-3.5" />
-                                                        <span>Tebak Kosakata</span>
-                                                    </>
+                                                {checkedState.isCorrect ? (
+                                                    <IconCheck className="w-4 h-4" />
                                                 ) : (
-                                                    <>
-                                                        <IconPuzzle className="w-3.5 h-3.5" />
-                                                        <span>Susun Kalimat Sederhana</span>
-                                                    </>
+                                                    <IconClose className="w-4 h-4" />
                                                 )}
                                             </span>
+                                            <span className="font-display text-lg sm:text-xl font-bold">
+                                                {checkedState.isCorrect
+                                                    ? `Benar! +${checkedState.gained} Poin`
+                                                    : 'Belum tepat, ayo perhatikan bentuk benarnya:'}
+                                            </span>
+                                        </div>
 
-                                            {isSpeechSupported() && checkedState && (
+                                        <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                                            <span className="font-display text-xl sm:text-2xl font-bold text-[#16263E]">
+                                                {currentQuestion.english_text}
+                                            </span>
+                                            {isSpeechSupported() && (
                                                 <button
                                                     type="button"
                                                     onClick={() => triggerSpeakPrompt(currentQuestion.english_text)}
-                                                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EDF8FC] border border-[#BBE0EE] text-xs font-extrabold text-[#1E6091] cursor-pointer ${
-                                                        speakingPulse ? 'lp-sound-ring' : ''
-                                                    }`}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#D5CBB6] text-xs font-extrabold text-[#16263E] cursor-pointer hover:border-[#16263E]"
                                                 >
                                                     <IconSpeaker className="w-3.5 h-3.5" />
-                                                    <span>Dengarkan Pelafalan</span>
+                                                    <span>Dengar Ulang</span>
                                                 </button>
                                             )}
                                         </div>
 
-                                        <h2
-                                            key={`q-title-${currentIndex}`}
-                                            className="lp-pop font-display text-2xl sm:text-3xl font-bold text-[#16263E] mt-2.5 leading-snug"
-                                        >
-                                            {currentQuestion.prompt_id}
-                                        </h2>
-
-                                        <p className="text-sm text-[#43546D] mt-1.5">
-                                            {currentQuestion.game_type === 'vocab'
-                                                ? 'Ketuk kartu kosakata yang tepat. Tekan ikon speaker di tiap kartu untuk mendengar pelafalannya!'
-                                                : 'Susun kepingan magnet kata di bawah hingga membentuk kalimat Bahasa Inggris yang utuh!'}
-                                        </p>
+                                        {currentQuestion.phonetic_hint && (
+                                            <p className="text-sm font-semibold text-[#16263E]/85 pt-0.5">
+                                                {currentQuestion.phonetic_hint}
+                                            </p>
+                                        )}
                                     </div>
+
+                                    <button
+                                        type="button"
+                                        onClick={handleNextQuestion}
+                                        className="lp-btn-ink px-5 py-3 rounded-xl font-display text-base font-bold shrink-0 cursor-pointer"
+                                    >
+                                        {currentIndex + 1 < roundQuestions.length
+                                            ? 'Soal Berikutnya →'
+                                            : 'Lihat Hasil →'}
+                                    </button>
                                 </div>
+                            </div>
+                        );
 
-                                {currentQuestion.game_type === 'vocab' ? (
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mt-6">
-                                        {vocabChoices.map((choice, idx) => {
-                                            const isRightChoice =
-                                                normalizeEnglishSentence(choice) ===
-                                                normalizeEnglishSentence(currentQuestion.english_text);
-                                            const isPicked = pickedVocab === choice;
+                    const renderPenguinVideos = (sizeClass = 'w-20 sm:w-24') => (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (currentQuestion?.english_text && checkedState) {
+                                    triggerSpeakPrompt(currentQuestion.english_text);
+                                } else {
+                                    playPenguinVoice('encourage', { force: true });
+                                }
+                            }}
+                            title="Ketuk maskot penguin!"
+                            className="cursor-pointer bg-transparent border-0 p-0 shrink-0"
+                        >
+                            <div
+                                className={`relative ${sizeClass} aspect-[3/4] select-none pointer-events-none drop-shadow-[0_6px_12px_rgba(22,38,62,0.16)]`}
+                            >
+                                <video
+                                    src="/video/penguin-idle.webm?v=1"
+                                    poster="/images/penguin-greet-poster.png?v=clean"
+                                    muted
+                                    autoPlay
+                                    loop
+                                    playsInline
+                                    aria-label="Maskot Penguin LinguaPlay berkedip"
+                                    className={`absolute inset-0 w-full h-full object-contain transform-gpu transition-opacity duration-150 ${
+                                        checkedState ? 'opacity-0' : 'opacity-100'
+                                    }`}
+                                />
+                                <video
+                                    key={
+                                        checkedState
+                                            ? `enc-${currentIndex}-${checkedState.isCorrect ? 'ok' : 'try'}`
+                                            : 'enc-wait'
+                                    }
+                                    src="/video/penguin-encourage.webm?v=1"
+                                    muted
+                                    autoPlay={!!checkedState}
+                                    playsInline
+                                    aria-label="Maskot Penguin memberi semangat"
+                                    className={`absolute inset-0 w-full h-full object-contain transform-gpu transition-opacity duration-150 ${
+                                        checkedState ? 'opacity-100' : 'opacity-0'
+                                    }`}
+                                />
+                            </div>
+                        </button>
+                    );
 
-                                            const letterBadges = [
-                                                ['A', 'bg-[#FDEEE8] text-[#D84A2A] border-[#F5C5B8]'],
-                                                ['B', 'bg-[#EDF6FE] text-[#2563EB] border-[#C2DDF8]'],
-                                                ['C', 'bg-[#E6F7F1] text-[#157A58] border-[#B2E1D1]'],
-                                                ['D', 'bg-[#FEF8E6] text-[#B45309] border-[#F0D99B]'],
-                                            ];
-                                            const [badgeLetter, badgeTone] = letterBadges[idx % letterBadges.length];
+                    return (
+                        <div className={`${isStorybookSpread ? 'max-w-[1040px]' : 'max-w-3xl'} mx-auto lp-pop`}>
+                            {/* Lively Milestone Progress & Score Banner */}
+                            <div className="max-w-3xl mx-auto lp-sheet rounded-3xl overflow-hidden mb-5">
+                                <div
+                                    className="h-1.5 w-full"
+                                    style={{ backgroundColor: activeUnit?.theme_color || '#16263E' }}
+                                />
+                                <div className="p-4 sm:p-5">
+                                    <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                                        <div className="flex items-center gap-2.5 flex-wrap">
+                                            <span
+                                                className="px-3 py-0.5 rounded-full text-xs font-extrabold text-white tabular-nums"
+                                                style={{ backgroundColor: activeUnit?.theme_color || '#16263E' }}
+                                            >
+                                                Kelas {activeUnit?.grade || 1}
+                                            </span>
+                                            <span className="font-display font-bold text-base sm:text-lg text-[#16263E]">
+                                                {activeUnit?.title}
+                                            </span>
+                                        </div>
 
-                                            let tileClass = 'lp-tile bg-white border-[#D5CBB6] text-[#16263E]';
-                                            if (checkedState) {
-                                                if (isRightChoice) {
-                                                    tileClass =
-                                                        'bg-[#E6F4EE] border-2 border-[#157A58] text-[#0F5940] shadow-xs';
-                                                } else if (isPicked) {
-                                                    tileClass =
-                                                        'bg-[#FCE7E1] border-2 border-[#E86441] text-[#9E2B12] shadow-none';
-                                                } else {
-                                                    tileClass =
-                                                        'bg-[#F8F5EC] border-2 border-[#E5DEC9] text-[#43546D] opacity-65 shadow-none';
-                                                }
-                                            }
-
-                                            return (
-                                                <div
-                                                    key={`${choice}-${idx}`}
-                                                    className={`rounded-2xl p-2 flex items-center gap-2 ${tileClass}`}
+                                        <div className="relative flex items-center gap-2.5">
+                                            {floatPointKey && (
+                                                <span
+                                                    key={floatPointKey}
+                                                    className="lp-float-points pointer-events-none absolute -top-7 right-1 px-2.5 py-0.5 rounded-full bg-[#157A58] text-white font-display font-bold text-xs shadow-sm"
                                                 >
-                                                    <button
-                                                        type="button"
-                                                        disabled={!!checkedState}
-                                                        onClick={() => handlePickVocab(choice)}
-                                                        className="flex-1 flex items-center gap-3 text-left px-3 py-3 rounded-xl cursor-pointer disabled:cursor-default"
-                                                    >
-                                                        <span
-                                                            className={`w-8 h-8 rounded-xl border font-display font-bold text-sm grid place-items-center shrink-0 ${
-                                                                checkedState && isRightChoice
-                                                                    ? 'bg-[#157A58] text-white border-[#157A58]'
-                                                                    : badgeTone
-                                                            }`}
-                                                        >
-                                                            {checkedState && isRightChoice ? (
-                                                                <IconCheck className="w-4 h-4" />
-                                                            ) : (
-                                                                badgeLetter
-                                                            )}
-                                                        </span>
-                                                        <span className="font-display text-xl font-bold">{choice}</span>
-                                                    </button>
+                                                    +{floatPointValue} Poin!
+                                                </span>
+                                            )}
+                                            {streak >= 2 && (
+                                                <span className="px-3 py-1 rounded-full bg-[#FEF4DC] border-2 border-[#E09F1F] text-xs font-extrabold text-[#8A5A19] tabular-nums shadow-2xs lp-pop">
+                                                    Kombo {streak}x
+                                                </span>
+                                            )}
+                                            <div className="px-3.5 py-1.5 rounded-2xl bg-[#16263E] text-white font-display font-bold text-sm tabular-nums shadow-xs flex items-center gap-1.5">
+                                                <IconStar className="w-4 h-4 text-[#F2B538]" filled />
+                                                <span>{scorePoints} Poin</span>
+                                            </div>
+                                        </div>
+                                    </div>
 
-                                                    {isSpeechSupported() && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                triggerSpeakPrompt(choice);
-                                                            }}
-                                                            title={`Dengarkan pengucapan "${choice}"`}
-                                                            aria-label={`Dengarkan ${choice}`}
-                                                            className="p-2.5 rounded-xl bg-[#EDF8FC] hover:bg-[#16263E] hover:text-white text-[#16263E] transition cursor-pointer shrink-0"
-                                                        >
-                                                            <IconSpeaker className="w-4 h-4" />
-                                                        </button>
-                                                    )}
+                                    {/* Stepping-Stone Milestone Dots */}
+                                    <div className="flex items-center gap-1.5">
+                                        {roundQuestions.map((_, idx) => {
+                                            const logItem = answersLog[idx];
+                                            const isCurrent = idx === currentIndex;
+                                            let nodeClass = 'bg-[#EFEADE] text-[#64748B] border-[#DDD4C0]';
+                                            if (logItem) {
+                                                nodeClass = logItem.ok
+                                                    ? 'bg-[#157A58] text-white border-[#157A58]'
+                                                    : 'bg-[#E86441] text-white border-[#E86441]';
+                                            } else if (isCurrent) {
+                                                nodeClass =
+                                                    'bg-[#FEF4DC] text-[#16263E] border-[#E09F1F] ring-2 ring-[#F2C97D] scale-105';
+                                            }
+                                            return (
+                                                <div key={idx} className="flex-1 flex items-center gap-1.5">
+                                                    <div
+                                                        className={`w-full h-7 rounded-xl border-2 font-display text-xs font-bold grid place-items-center transition-all tabular-nums ${nodeClass}`}
+                                                    >
+                                                        {logItem ? (
+                                                            logItem.ok ? (
+                                                                <IconCheck className="w-3.5 h-3.5" />
+                                                            ) : (
+                                                                idx + 1
+                                                            )
+                                                        ) : (
+                                                            idx + 1
+                                                        )}
+                                                    </div>
                                                 </div>
                                             );
                                         })}
                                     </div>
-                                ) : (
-                                    <div className="mt-6">
+                                </div>
+                            </div>
+
+                            {isStorybookSpread ? (
+                                /* Class 1 Open Storybook 2-Page Spread */
+                                <div className="relative md:pl-14 pb-10">
+                                    <div className="lp-storybook-cover rounded-[30px] p-3 sm:p-4 relative">
+                                        <ConfettiBurst
+                                            activeKey={checkedState?.isCorrect ? `ok-confetti-${currentIndex}` : ''}
+                                        />
                                         <div
-                                            className={`rounded-2xl p-4 min-h-[92px] border-2 flex flex-wrap items-center gap-2.5 transition ${
-                                                checkedState
-                                                    ? checkedState.isCorrect
-                                                        ? 'bg-[#E6F4EE] border-[#157A58]'
-                                                        : 'bg-[#FCE7E1] border-[#E86441]'
-                                                    : 'lp-magnetic-tray border-dashed border-[#A8C4DC]'
-                                            }`}
-                                        >
-                                            {placedTiles.length === 0 ? (
-                                                <span className="text-sm font-bold text-[#43546D]">
-                                                    Ketuk kepingan magnet kata di bawah untuk mulai merangkai kalimat...
-                                                </span>
-                                            ) : (
-                                                placedTiles.map((tile, idx) => (
-                                                    <button
-                                                        key={tile.tileId}
-                                                        type="button"
-                                                        disabled={!!checkedState}
-                                                        onClick={() => handleRemovePlacedTile(tile.tileId)}
-                                                        className={`lp-pop px-4 py-2.5 rounded-xl font-display text-lg font-bold shadow-sm transition cursor-pointer disabled:cursor-default ${
-                                                            SENTENCE_PILL_TONES[idx % SENTENCE_PILL_TONES.length]
-                                                        }`}
-                                                    >
-                                                        {tile.word}
-                                                    </button>
-                                                ))
-                                            )}
-                                        </div>
+                                            aria-hidden="true"
+                                            className="lp-storybook-ribbon hidden md:block absolute -top-0.5 left-1/2 -translate-x-1/2 w-7 h-56 z-20 pointer-events-none"
+                                        />
+                                        <div
+                                            aria-hidden="true"
+                                            className="hidden md:block absolute -bottom-2.5 left-1/2 -translate-x-1/2 w-16 h-3.5 rounded-b-full bg-[#39678E] z-10 pointer-events-none"
+                                        />
 
-                                        {!checkedState && placedTiles.length > 0 && (
-                                            <div className="flex items-center justify-end gap-3 mt-2.5">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        playChime('tap');
-                                                        setPlacedTileIds((prev) => prev.slice(0, -1));
-                                                    }}
-                                                    className="text-xs font-extrabold text-[#43546D] hover:text-[#16263E] cursor-pointer"
-                                                >
-                                                    Hapus Kata Terakhir
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        playChime('tap');
-                                                        setPlacedTileIds([]);
-                                                    }}
-                                                    className="text-xs font-extrabold text-[#E86441] hover:underline cursor-pointer"
-                                                >
-                                                    Kosongkan Semua
-                                                </button>
-                                            </div>
-                                        )}
-
-                                        <div className="mt-5">
-                                            <p className="text-xs font-extrabold text-[#43546D] mb-2.5">
-                                                Kepingan Magnet Kata Bahasa Inggris:
-                                            </p>
-                                            <div className="flex flex-wrap gap-2.5">
-                                                {wordBank.map((tile) => {
-                                                    const used = placedTileIds.includes(tile.tileId);
-                                                    return (
-                                                        <button
-                                                            key={tile.tileId}
-                                                            type="button"
-                                                            disabled={used || !!checkedState}
-                                                            onClick={() => handleTapBankTile(tile)}
-                                                            className={`px-4 py-2.5 rounded-xl font-display text-lg font-bold transition ${
-                                                                used
-                                                                    ? 'bg-[#EFEADE] text-transparent border-2 border-dashed border-[#D5CBB6] cursor-default select-none'
-                                                                    : 'lp-tile text-[#16263E] cursor-pointer'
-                                                            }`}
-                                                        >
-                                                            {tile.word}
-                                                        </button>
-                                                    );
-                                                })}
-                                            </div>
-                                        </div>
-
-                                        {!checkedState && (
-                                            <div className="mt-6 flex justify-end">
-                                                <button
-                                                    type="button"
-                                                    disabled={placedTiles.length === 0}
-                                                    onClick={handleCheckSentence}
-                                                    className="lp-btn-primary disabled:opacity-45 px-6 py-3 rounded-xl font-display text-lg font-bold cursor-pointer"
-                                                >
-                                                    Periksa Kalimat
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
-                                )}
-
-                                {checkedState && (
-                                    <div
-                                        className={`mt-6 rounded-2xl p-5 border-2 lp-pop ${
-                                            checkedState.isCorrect
-                                                ? 'bg-[#E6F4EE] border-[#157A58] text-[#0F5940]'
-                                                : 'bg-[#FCE7E1] border-[#E86441] text-[#7D210D]'
-                                        }`}
-                                    >
-                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                            <div className="space-y-1">
-                                                <div className="flex items-center gap-2">
-                                                    <span
-                                                        className={`w-7 h-7 rounded-full grid place-items-center text-white ${
-                                                            checkedState.isCorrect ? 'bg-[#157A58]' : 'bg-[#E86441]'
-                                                        }`}
-                                                    >
-                                                        {checkedState.isCorrect ? (
-                                                            <IconCheck className="w-4 h-4" />
-                                                        ) : (
-                                                            <IconClose className="w-4 h-4" />
-                                                        )}
-                                                    </span>
-                                                    <span className="font-display text-xl font-bold">
-                                                        {checkedState.isCorrect
-                                                            ? `Benar! +${checkedState.gained} Poin`
-                                                            : 'Belum tepat, ayo perhatikan bentuk benarnya:'}
-                                                    </span>
-                                                </div>
-
-                                                <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                                                    <span className="font-display text-2xl font-bold text-[#16263E]">
-                                                        {currentQuestion.english_text}
-                                                    </span>
-                                                    {isSpeechSupported() && (
+                                        <div className="grid grid-cols-1 md:grid-cols-2 rounded-[22px] overflow-hidden bg-[#E6DAC2] gap-[1px]">
+                                            {/* Left Page: Prompt & Large 3D Illustration */}
+                                            <div className="lp-storybook-page-left p-6 sm:p-9 md:pr-10 flex flex-col items-center justify-center text-center">
+                                                <div className="flex flex-wrap items-center justify-center gap-2">
+                                                    {renderModeBadge()}
+                                                    {isSpeechSupported() && checkedState && (
                                                         <button
                                                             type="button"
                                                             onClick={() =>
                                                                 triggerSpeakPrompt(currentQuestion.english_text)
                                                             }
-                                                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#D5CBB6] text-xs font-extrabold text-[#16263E] cursor-pointer hover:border-[#16263E]"
+                                                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EDF8FC] border border-[#BBE0EE] text-xs font-extrabold text-[#1E6091] cursor-pointer ${
+                                                                speakingPulse ? 'lp-sound-ring' : ''
+                                                            }`}
                                                         >
                                                             <IconSpeaker className="w-3.5 h-3.5" />
-                                                            <span>Dengar Ulang</span>
+                                                            <span>Dengarkan</span>
                                                         </button>
                                                     )}
                                                 </div>
 
-                                                {currentQuestion.phonetic_hint && (
-                                                    <p className="text-sm font-semibold text-[#16263E]/85 pt-0.5">
-                                                        {currentQuestion.phonetic_hint}
-                                                    </p>
-                                                )}
+                                                <h2
+                                                    key={`q-title-${currentIndex}`}
+                                                    className="lp-pop font-display text-2xl sm:text-[28px] font-bold text-[#16263E] mt-4 leading-snug"
+                                                >
+                                                    {currentQuestion.prompt_id}
+                                                </h2>
+
+                                                <p className="text-xs sm:text-sm text-[#43546D] mt-2 max-w-sm">
+                                                    {currentQuestion.game_type === 'vocab'
+                                                        ? 'Ketuk kartu kosakata yang tepat. Tekan ikon speaker di tiap kartu untuk mendengar pelafalannya!'
+                                                        : 'Susun kepingan magnet kata di halaman sebelah hingga menjadi kalimat Bahasa Inggris yang utuh!'}
+                                                </p>
+
+                                                <div className="mt-6 p-2 rounded-3xl bg-white border-2 border-[#E7DEC9] shadow-sm">
+                                                    <IllustrationPlate
+                                                        name={
+                                                            currentQuestion.illustration_key ||
+                                                            activeUnit?.icon_key ||
+                                                            'book'
+                                                        }
+                                                        className="w-40 h-40 sm:w-44 sm:h-44"
+                                                    />
+                                                </div>
                                             </div>
 
-                                            <button
-                                                type="button"
-                                                onClick={handleNextQuestion}
-                                                className="lp-btn-ink px-6 py-3 rounded-xl font-display text-base font-bold shrink-0 cursor-pointer"
-                                            >
-                                                {currentIndex + 1 < roundQuestions.length
-                                                    ? 'Soal Berikutnya →'
-                                                    : 'Lihat Hasil →'}
-                                            </button>
+                                            {/* Right Page: Stacked Choice Cards / Sentence Builder */}
+                                            <div className="lp-storybook-page-right p-6 sm:p-8 md:pl-10 flex flex-col justify-center">
+                                                {currentQuestion.game_type === 'vocab'
+                                                    ? renderVocabGrid(true)
+                                                    : renderSentenceStage()}
+                                                {renderFeedbackBanner()}
+                                            </div>
                                         </div>
                                     </div>
-                                )}
-                            </div>
+
+                                    {/* Mascot Penguin anchored at bottom-left with speech bubble above head */}
+                                    <div className="mt-5 md:mt-0 md:absolute md:-left-4 md:-bottom-4 z-30 flex flex-row md:flex-col items-center md:items-start gap-3 md:gap-2">
+                                        <div className="order-2 md:order-1 relative bg-white border-2 border-[#E2D9C5] rounded-2xl px-4 py-2.5 shadow-md max-w-[210px] text-center">
+                                            <span
+                                                aria-hidden="true"
+                                                className="hidden md:block absolute left-11 -bottom-2 w-3.5 h-3.5 bg-white border-r-2 border-b-2 border-[#E2D9C5] rotate-45"
+                                            />
+                                            <span
+                                                aria-hidden="true"
+                                                className="md:hidden absolute -left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 bg-white border-l-2 border-b-2 border-[#E2D9C5] rotate-45"
+                                            />
+                                            <p className="text-xs font-extrabold text-[#16263E] relative leading-snug">
+                                                {checkedState
+                                                    ? mascotMessage
+                                                    : currentQuestion.game_type === 'vocab'
+                                                      ? 'Ketuk tombol speaker untuk mendengar pengucapan tiap kata ya!'
+                                                      : mascotMessage}
+                                            </p>
+                                        </div>
+                                        <div className="order-1 md:order-2 md:pl-1">
+                                            {renderPenguinVideos('w-24 sm:w-32 md:w-36')}
+                                        </div>
+                                    </div>
+                                </div>
+                            ) : (
+                                <>
+                                    {/* Expressive Penguin Companion Strip */}
+                                    <div className="flex items-center gap-3.5 mb-4 px-1">
+                                        {renderPenguinVideos('w-20 sm:w-24')}
+                                        <div className="relative bg-white/95 border-2 border-[#E2D9C5] rounded-2xl px-4 py-3 shadow-sm">
+                                            <span
+                                                aria-hidden="true"
+                                                className="absolute -left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 bg-white border-l-2 border-b-2 border-[#E2D9C5] rotate-45"
+                                            />
+                                            <p className="text-xs sm:text-sm font-extrabold text-[#16263E] relative">
+                                                {mascotMessage}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {/* Lively Main Question Stage Card (Grades 2-6) */}
+                                    <div className="relative lp-sheet rounded-3xl overflow-hidden">
+                                        <ConfettiBurst
+                                            activeKey={checkedState?.isCorrect ? `ok-confetti-${currentIndex}` : ''}
+                                        />
+                                        <div
+                                            className="h-2 w-full"
+                                            style={{ backgroundColor: activeUnit?.theme_color || '#EE724D' }}
+                                        />
+
+                                        <div className="p-5 sm:p-8">
+                                            <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 pb-6 border-b border-[#EFE8D8]">
+                                                <div className="relative p-1.5 rounded-3xl bg-gradient-to-b from-[#FFFDF9] to-[#F7EFE0] border-2 border-[#E7DEC9] shadow-xs shrink-0">
+                                                    <IllustrationPlate
+                                                        name={
+                                                            currentQuestion.illustration_key ||
+                                                            activeUnit?.icon_key ||
+                                                            'book'
+                                                        }
+                                                        className="w-28 h-28 sm:w-32 sm:h-32"
+                                                    />
+                                                </div>
+
+                                                <div className="text-center sm:text-left flex-1">
+                                                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                                                        {renderModeBadge()}
+
+                                                        {isSpeechSupported() && checkedState && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    triggerSpeakPrompt(currentQuestion.english_text)
+                                                                }
+                                                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EDF8FC] border border-[#BBE0EE] text-xs font-extrabold text-[#1E6091] cursor-pointer ${
+                                                                    speakingPulse ? 'lp-sound-ring' : ''
+                                                                }`}
+                                                            >
+                                                                <IconSpeaker className="w-3.5 h-3.5" />
+                                                                <span>Dengarkan Pelafalan</span>
+                                                            </button>
+                                                        )}
+                                                    </div>
+
+                                                    <h2
+                                                        key={`q-title-${currentIndex}`}
+                                                        className="lp-pop font-display text-2xl sm:text-3xl font-bold text-[#16263E] mt-2.5 leading-snug"
+                                                    >
+                                                        {currentQuestion.prompt_id}
+                                                    </h2>
+
+                                                    <p className="text-sm text-[#43546D] mt-1.5">
+                                                        {currentQuestion.game_type === 'vocab'
+                                                            ? 'Ketuk kartu kosakata yang tepat. Tekan ikon speaker di tiap kartu untuk mendengar pelafalannya!'
+                                                            : 'Susun kepingan magnet kata di bawah hingga membentuk kalimat Bahasa Inggris yang utuh!'}
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            {currentQuestion.game_type === 'vocab'
+                                                ? renderVocabGrid(false)
+                                                : renderSentenceStage()}
+
+                                            {renderFeedbackBanner()}
+                                        </div>
+                                    </div>
+                                </>
+                            )}
                         </div>
-                    </div>
-                )}
+                    );
+                })()}
 
                 {stage === 'result' && (
                     <div className="max-w-3xl mx-auto lp-pop">
