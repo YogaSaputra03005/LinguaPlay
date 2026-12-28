@@ -1087,22 +1087,24 @@ export default function LinguaPlayApp() {
 
                         <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-12 sm:pt-10 sm:pb-14 w-full">
                             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-                                <div className="lg:col-span-6 space-y-5 pt-2">
-                                    <h1 className="font-display text-4xl sm:text-5xl font-bold text-[#16263E] leading-[1.12] tracking-tight [text-shadow:0_2px_16px_rgba(251,245,228,0.92)]">
-                                        Belajar Kosakata & Merangkai Kalimat Bahasa Inggris Sambil Bermain
+                                <div className="lg:col-span-6 bg-white/92 backdrop-blur-md rounded-[28px] p-6 sm:p-8 shadow-[0_18px_40px_rgba(22,38,62,0.12)] border border-white/90 space-y-5">
+                                    <h1 className="font-display text-4xl sm:text-[46px] font-bold text-[#0F172A] leading-[1.12] tracking-tight">
+                                        Belajar{' '}
+                                        <span className="text-[#E04A26]">Kosakata &amp; Merangkai Kalimat</span>{' '}
+                                        Bahasa Inggris Sambil Bermain
                                     </h1>
 
-                                    <p className="text-base sm:text-lg text-[#24344A] font-semibold leading-relaxed max-w-xl [text-shadow:0_1px_12px_rgba(251,245,228,0.95)]">
+                                    <p className="text-sm sm:text-base text-[#334155] font-semibold leading-relaxed">
                                         Dirancang sederhana untuk ruang kelas maupun latihan mandiri di browser
                                         Chromium—lengkap dengan pengucapan suara otomatis, latihan kosakata bergambar,
                                         dan permainan menyusun kalimat.
                                     </p>
 
-                                    <div className="flex flex-wrap items-center gap-3.5 pt-1">
+                                    <div className="flex flex-wrap items-center gap-3 pt-1">
                                         <button
                                             type="button"
                                             onClick={startTemplatePlay}
-                                            className="lp-btn-primary inline-flex items-center gap-2.5 px-6 py-4 rounded-2xl font-display text-xl font-bold cursor-pointer"
+                                            className="lp-btn-primary inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl font-display text-lg sm:text-xl font-bold cursor-pointer"
                                         >
                                             <IconPlay className="w-5 h-5" />
                                             <span>Main Sekarang</span>
@@ -1113,7 +1115,7 @@ export default function LinguaPlayApp() {
                                             onClick={() =>
                                                 setScreen(auth.authenticated ? routeForRole(auth) : 'login')
                                             }
-                                            className="lp-tile px-5 py-4 rounded-2xl font-display text-lg font-bold text-[#16263E] cursor-pointer"
+                                            className="lp-tile px-5 py-3.5 rounded-2xl font-display text-base sm:text-lg font-bold text-[#0F172A] cursor-pointer"
                                         >
                                             {auth.authenticated ? 'Buka Ruang Akun' : 'Login Guru & Wali'}
                                         </button>
@@ -1124,12 +1126,12 @@ export default function LinguaPlayApp() {
                                             e.preventDefault();
                                             joinClassroomByCode(classCodeInput, false);
                                         }}
-                                        className="lp-sheet rounded-2xl p-4 max-w-lg"
+                                        className="pt-4 border-t border-[#E6DEC8]"
                                     >
                                         <div className="flex items-center justify-between gap-2 mb-2">
                                             <label
                                                 htmlFor="kode-kelas-input"
-                                                className="text-xs font-extrabold text-[#16263E]"
+                                                className="text-xs font-extrabold text-[#0F172A]"
                                             >
                                                 Masuk Kelas dengan 4 Digit Kode Guru
                                             </label>
@@ -1139,7 +1141,7 @@ export default function LinguaPlayApp() {
                                                     setClassCodeInput('4829');
                                                     joinClassroomByCode('4829', false);
                                                 }}
-                                                className="text-xs font-extrabold text-[#E86441] hover:underline cursor-pointer"
+                                                className="text-xs font-extrabold text-[#E04A26] hover:underline cursor-pointer"
                                             >
                                                 Coba Kode Kelas Demo (4829)
                                             </button>
@@ -1153,7 +1155,7 @@ export default function LinguaPlayApp() {
                                                 placeholder="Contoh: 4829"
                                                 value={classCodeInput}
                                                 onChange={(e) => setClassCodeInput(e.target.value)}
-                                                className="flex-1 px-4 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D5CBB6] font-display text-lg font-bold tracking-widest text-[#16263E] tabular-nums"
+                                                className="flex-1 px-4 py-2.5 rounded-xl bg-[#FBF8F1] border border-[#D5CBB6] font-display text-lg font-bold tracking-widest text-[#0F172A] tabular-nums"
                                             />
                                             <button
                                                 type="submit"

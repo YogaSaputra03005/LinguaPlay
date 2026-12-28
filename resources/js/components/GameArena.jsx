@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
     getMusicEnabled,
     getSlowSpeech,
@@ -13,6 +13,7 @@ import {
     setSoundEnabled,
     speakEnglish,
     speakPenguin,
+    stopPenguinVoice,
 } from '../lib/speech';
 import { apiStoreSession } from '../lib/api';
 import ClassroomBackdrop from './ClassroomBackdrop';
@@ -63,6 +64,16 @@ function normalizeEnglishSentence(text) {
         .toLowerCase();
 }
 
+function getResultCelebrationSpeech(accuracy) {
+    if (accuracy >= 85) {
+        return 'You did a great job! Excellent work! You earned three stars! Keep it up!';
+    }
+    if (accuracy >= 55) {
+        return 'Good job! Keep practicing and you will get three stars!';
+    }
+    return "Nice try! Let's play again and learn together!";
+}
+
 export default function GameArena({
     units = [],
     classroomContext = null,
@@ -105,6 +116,8 @@ export default function GameArena({
     const [answersLog, setAnswersLog] = useState([]);
     const [savingResult, setSavingResult] = useState(false);
     const [savedNotice, setSavedNotice] = useState('');
+    const [celebratePhase, setCelebratePhase] = useState('idle');
+    const celebrateTimersRef = useRef([]);
 
     const availableGrades = useMemo(() => {
         const set = new Set(units.map((u) => Number(u.grade)).filter(Boolean));
@@ -160,6 +173,61 @@ export default function GameArena({
     useEffect(() => {
         const playScenes = ['play', 'duel', 'interactive'];
         setMusicScene(playScenes.includes(stage) ? 'play' : 'classroom');
+    }, [stage]);
+
+    const clearCelebrateTimers = () => {
+        celebrateTimersRef.current.forEach((id) => clearTimeout(id));
+        celebrateTimersRef.current = [];
+    };
+
+    const triggerResultCelebration = (accuracy, force = false) => {
+        clearCelebrateTimers();
+        if (!force && !getSoundEnabled()) {
+            setCelebratePhase('idle');
+            return;
+        }
+
+        if (accuracy >= 85) {
+            setCelebratePhase('talk');
+            const cheerTimer = setTimeout(() => {
+                setCelebratePhase((prev) => (prev === 'talk' ? 'cheer' : prev));
+            }, 5700);
+            celebrateTimersRef.current.push(cheerTimer);
+
+            playPenguinVoice('celebrate', {
+                force,
+                onEnded: () => {
+                    clearCelebrateTimers();
+                    setCelebratePhase('idle');
+                },
+            });
+        } else {
+            setCelebratePhase('cheer');
+            speakPenguin(getResultCelebrationSpeech(accuracy), { force });
+            const endTimer = setTimeout(() => {
+                setCelebratePhase('idle');
+            }, 3600);
+            celebrateTimersRef.current.push(endTimer);
+        }
+    };
+
+    useEffect(() => {
+        if (stage !== 'result') {
+            clearCelebrateTimers();
+            setCelebratePhase('idle');
+            return;
+        }
+        const correctTotal = answersLog.filter((a) => a.ok).length;
+        const totalQ = answersLog.length || 1;
+        const accuracy = Math.round((correctTotal / totalQ) * 100);
+        const startTimer = setTimeout(() => {
+            triggerResultCelebration(accuracy, false);
+        }, 480);
+        return () => {
+            clearTimeout(startTimer);
+            clearCelebrateTimers();
+            stopPenguinVoice();
+        };
     }, [stage]);
 
     const toggleSound = () => {
@@ -977,8 +1045,6 @@ export default function GameArena({
                 )}
 
                 {stage === 'play' && currentQuestion && (() => {
-                    const isStorybookSpread = Number(activeUnit?.grade) === 1;
-
                     const renderModeBadge = () => (
                         <span
                             className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-extrabold ${
@@ -1001,30 +1067,39 @@ export default function GameArena({
                         </span>
                     );
 
-                    const renderVocabGrid = (singleColumn = false) => (
-                        <div className={`grid gap-3.5 ${singleColumn ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2 mt-6'}`}>
+                    const renderVocabGrid = () => (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mt-6">
                             {vocabChoices.map((choice, idx) => {
                                 const isRightChoice =
                                     normalizeEnglishSentence(choice) ===
                                     normalizeEnglishSentence(currentQuestion.english_text);
                                 const isPicked = pickedVocab === choice;
 
-                                const letterBadges = singleColumn
-                                    ? [
-                                          ['A', 'bg-[#EE6F4E] text-white border-[#EE6F4E]'],
-                                          ['B', 'bg-[#59A2E4] text-white border-[#59A2E4]'],
-                                          ['C', 'bg-[#3BB285] text-white border-[#3BB285]'],
-                                          ['D', 'bg-[#E9A92C] text-white border-[#E9A92C]'],
-                                      ]
-                                    : [
-                                          ['A', 'bg-[#FDEEE8] text-[#D84A2A] border-[#F5C5B8]'],
-                                          ['B', 'bg-[#EDF6FE] text-[#2563EB] border-[#C2DDF8]'],
-                                          ['C', 'bg-[#E6F7F1] text-[#157A58] border-[#B2E1D1]'],
-                                          ['D', 'bg-[#FEF8E6] text-[#B45309] border-[#F0D99B]'],
-                                      ];
-                                const [badgeLetter, badgeTone] = letterBadges[idx % letterBadges.length];
+                                const letterThemes = [
+                                    [
+                                        'A',
+                                        'bg-[#EE6F4E] text-white border-[#EE6F4E]',
+                                        'bg-[#FFF6F4] border-2 border-[#F19A82] hover:border-[#EE6F4E] text-[#16263E]',
+                                    ],
+                                    [
+                                        'B',
+                                        'bg-[#59A2E4] text-white border-[#59A2E4]',
+                                        'bg-[#F3F9FE] border-2 border-[#8EC0EE] hover:border-[#59A2E4] text-[#16263E]',
+                                    ],
+                                    [
+                                        'C',
+                                        'bg-[#3BB285] text-white border-[#3BB285]',
+                                        'bg-[#F1FBF6] border-2 border-[#7ED0AF] hover:border-[#3BB285] text-[#16263E]',
+                                    ],
+                                    [
+                                        'D',
+                                        'bg-[#E9A92C] text-white border-[#E9A92C]',
+                                        'bg-[#FEF9EC] border-2 border-[#ECC46A] hover:border-[#E9A92C] text-[#16263E]',
+                                    ],
+                                ];
+                                const [badgeLetter, badgeTone, idleCardTone] = letterThemes[idx % letterThemes.length];
 
-                                let tileClass = 'lp-tile bg-white border-[#E3DAC6] text-[#16263E]';
+                                let tileClass = `shadow-xs transition ${idleCardTone}`;
                                 if (checkedState) {
                                     if (isRightChoice) {
                                         tileClass = 'bg-[#E6F4EE] border-2 border-[#157A58] text-[#0F5940] shadow-xs';
@@ -1045,7 +1120,7 @@ export default function GameArena({
                                             type="button"
                                             disabled={!!checkedState}
                                             onClick={() => handlePickVocab(choice)}
-                                            className="flex-1 flex items-center gap-3.5 text-left px-3 py-2.5 rounded-xl cursor-pointer disabled:cursor-default"
+                                            className="flex-1 flex items-center gap-3 text-left px-2.5 py-2.5 rounded-xl cursor-pointer disabled:cursor-default"
                                         >
                                             <span
                                                 className={`w-9 h-9 rounded-xl border font-display font-bold text-sm grid place-items-center shrink-0 ${
@@ -1072,11 +1147,7 @@ export default function GameArena({
                                                 }}
                                                 title={`Dengarkan pengucapan "${choice}"`}
                                                 aria-label={`Dengarkan ${choice}`}
-                                                className={`p-2.5 transition cursor-pointer shrink-0 ${
-                                                    singleColumn
-                                                        ? 'rounded-full bg-[#59A2E4] hover:bg-[#16263E] text-white shadow-xs'
-                                                        : 'rounded-xl bg-[#EDF8FC] hover:bg-[#16263E] hover:text-white text-[#16263E]'
-                                                }`}
+                                                className="p-2.5 rounded-full bg-[#59A2E4] hover:bg-[#16263E] text-white shadow-xs transition cursor-pointer shrink-0"
                                             >
                                                 <IconSpeaker className="w-4 h-4" />
                                             </button>
@@ -1088,7 +1159,7 @@ export default function GameArena({
                     );
 
                     const renderSentenceStage = () => (
-                        <div className={isStorybookSpread ? '' : 'mt-6'}>
+                        <div className="mt-6">
                             <div
                                 className={`rounded-2xl p-4 min-h-[92px] border-2 flex flex-wrap items-center gap-2.5 transition ${
                                     checkedState
@@ -1299,15 +1370,15 @@ export default function GameArena({
                     );
 
                     return (
-                        <div className={`${isStorybookSpread ? 'max-w-[1040px]' : 'max-w-3xl'} mx-auto lp-pop`}>
-                            {/* Lively Milestone Progress & Score Banner */}
-                            <div className="max-w-3xl mx-auto lp-sheet rounded-3xl overflow-hidden mb-5">
+                        <div className="max-w-5xl mx-auto lp-pop">
+                            {/* Compact Circular Milestone Progress & Score Banner */}
+                            <div className="max-w-2xl mx-auto lp-sheet rounded-3xl overflow-hidden mb-6">
                                 <div
                                     className="h-1.5 w-full"
                                     style={{ backgroundColor: activeUnit?.theme_color || '#16263E' }}
                                 />
-                                <div className="p-4 sm:p-5">
-                                    <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                                <div className="px-4 py-3.5 sm:px-6 sm:py-4">
+                                    <div className="flex flex-wrap items-center justify-between gap-3 mb-3.5">
                                         <div className="flex items-center gap-2.5 flex-wrap">
                                             <span
                                                 className="px-3 py-0.5 rounded-full text-xs font-extrabold text-white tabular-nums"
@@ -1320,7 +1391,7 @@ export default function GameArena({
                                             </span>
                                         </div>
 
-                                        <div className="relative flex items-center gap-2.5">
+                                        <div className="relative flex items-center gap-2">
                                             {floatPointKey && (
                                                 <span
                                                     key={floatPointKey}
@@ -1334,35 +1405,36 @@ export default function GameArena({
                                                     Kombo {streak}x
                                                 </span>
                                             )}
-                                            <div className="px-3.5 py-1.5 rounded-2xl bg-[#16263E] text-white font-display font-bold text-sm tabular-nums shadow-xs flex items-center gap-1.5">
-                                                <IconStar className="w-4 h-4 text-[#F2B538]" filled />
+                                            <div className="px-3.5 py-1 rounded-full bg-gradient-to-b from-[#F4B942] to-[#E59724] text-white font-display font-bold text-sm tabular-nums shadow-xs flex items-center gap-1.5">
+                                                <IconStar className="w-4 h-4 text-white" filled />
                                                 <span>{scorePoints} Poin</span>
                                             </div>
                                         </div>
                                     </div>
 
-                                    {/* Stepping-Stone Milestone Dots */}
-                                    <div className="flex items-center gap-1.5">
+                                    {/* Circular Stepping-Stone Milestone Track */}
+                                    <div className="flex items-center justify-between px-1">
                                         {roundQuestions.map((_, idx) => {
                                             const logItem = answersLog[idx];
                                             const isCurrent = idx === currentIndex;
-                                            let nodeClass = 'bg-[#EFEADE] text-[#64748B] border-[#DDD4C0]';
+                                            let nodeClass =
+                                                'bg-[#F4EFE4] text-[#64748B] border-[#DDD4C0]';
                                             if (logItem) {
                                                 nodeClass = logItem.ok
                                                     ? 'bg-[#157A58] text-white border-[#157A58]'
                                                     : 'bg-[#E86441] text-white border-[#E86441]';
                                             } else if (isCurrent) {
                                                 nodeClass =
-                                                    'bg-[#FEF4DC] text-[#16263E] border-[#E09F1F] ring-2 ring-[#F2C97D] scale-105';
+                                                    'bg-gradient-to-b from-[#F7AF41] to-[#E87A2F] text-white border-[#E09F1F] ring-4 ring-[#FAD79E] scale-110 shadow-sm';
                                             }
                                             return (
-                                                <div key={idx} className="flex-1 flex items-center gap-1.5">
+                                                <React.Fragment key={idx}>
                                                     <div
-                                                        className={`w-full h-7 rounded-xl border-2 font-display text-xs font-bold grid place-items-center transition-all tabular-nums ${nodeClass}`}
+                                                        className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 font-display text-xs sm:text-sm font-bold grid place-items-center transition-all tabular-nums shrink-0 ${nodeClass}`}
                                                     >
                                                         {logItem ? (
                                                             logItem.ok ? (
-                                                                <IconCheck className="w-3.5 h-3.5" />
+                                                                <IconCheck className="w-4 h-4" />
                                                             ) : (
                                                                 idx + 1
                                                             )
@@ -1370,34 +1442,78 @@ export default function GameArena({
                                                             idx + 1
                                                         )}
                                                     </div>
-                                                </div>
+                                                    {idx < roundQuestions.length - 1 && (
+                                                        <div
+                                                            className={`flex-1 h-0.5 mx-1 border-t-2 border-dashed ${
+                                                                logItem?.ok
+                                                                    ? 'border-[#157A58]'
+                                                                    : 'border-[#D7CEBA]'
+                                                            }`}
+                                                        />
+                                                    )}
+                                                </React.Fragment>
                                             );
                                         })}
                                     </div>
                                 </div>
                             </div>
 
-                            {isStorybookSpread ? (
-                                /* Class 1 Open Storybook 2-Page Spread */
-                                <div className="relative md:pl-14 pb-10">
-                                    <div className="lp-storybook-cover rounded-[30px] p-3 sm:p-4 relative">
-                                        <ConfettiBurst
-                                            activeKey={checkedState?.isCorrect ? `ok-confetti-${currentIndex}` : ''}
-                                        />
-                                        <div
+                            {/* 2-Column Stage: Left Penguin on Circular Pedestal + Right Question Card */}
+                            <div className="grid grid-cols-1 md:grid-cols-[240px_1fr] lg:grid-cols-[260px_1fr] gap-6 items-end">
+                                {/* Left Column: Speech Bubble + Mascot on Pedestal */}
+                                <div className="order-2 md:order-1 flex flex-col items-center">
+                                    <div className="relative bg-white border-2 border-[#E2D9C5] rounded-2xl px-4 py-3 shadow-md max-w-[230px] text-center mb-2">
+                                        <span
                                             aria-hidden="true"
-                                            className="lp-storybook-ribbon hidden md:block absolute -top-0.5 left-1/2 -translate-x-1/2 w-7 h-56 z-20 pointer-events-none"
+                                            className="hidden md:block absolute left-1/2 -translate-x-1/2 -bottom-2 w-3.5 h-3.5 bg-white border-r-2 border-b-2 border-[#E2D9C5] rotate-45"
                                         />
-                                        <div
-                                            aria-hidden="true"
-                                            className="hidden md:block absolute -bottom-2.5 left-1/2 -translate-x-1/2 w-16 h-3.5 rounded-b-full bg-[#39678E] z-10 pointer-events-none"
-                                        />
+                                        <p className="text-xs font-extrabold text-[#16263E] relative leading-snug">
+                                            {checkedState
+                                                ? mascotMessage
+                                                : currentQuestion.game_type === 'vocab'
+                                                  ? 'Ketuk tombol speaker untuk mendengar pengucapan tiap kata ya!'
+                                                  : mascotMessage}
+                                        </p>
+                                    </div>
 
-                                        <div className="grid grid-cols-1 md:grid-cols-2 rounded-[22px] overflow-hidden bg-[#E6DAC2] gap-[1px]">
-                                            {/* Left Page: Prompt & Large 3D Illustration */}
-                                            <div className="lp-storybook-page-left p-6 sm:p-9 md:pr-10 flex flex-col items-center justify-center text-center">
-                                                <div className="flex flex-wrap items-center justify-center gap-2">
+                                    <div className="relative flex flex-col items-center">
+                                        <div className="relative z-10">
+                                            {renderPenguinVideos('w-36 sm:w-44 md:w-48')}
+                                        </div>
+                                        <div
+                                            aria-hidden="true"
+                                            className="-mt-4 w-40 sm:w-44 h-8 rounded-full bg-gradient-to-b from-[#E5F0E7] to-[#C6D9CB] border-2 border-[#B6CCB9] shadow-[0_8px_16px_rgba(22,38,62,0.14)]"
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* Right Column: Main Question Stage Card */}
+                                <div className="order-1 md:order-2 relative lp-sheet rounded-3xl overflow-hidden">
+                                    <ConfettiBurst
+                                        activeKey={checkedState?.isCorrect ? `ok-confetti-${currentIndex}` : ''}
+                                    />
+                                    <div
+                                        className="h-2.5 w-full"
+                                        style={{ backgroundColor: activeUnit?.theme_color || '#16263E' }}
+                                    />
+
+                                    <div className="p-5 sm:p-7">
+                                        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 pb-5 border-b border-[#EFE8D8]">
+                                            <div className="relative p-1.5 rounded-3xl bg-gradient-to-b from-[#FFFDF9] to-[#F7EFE0] border-2 border-[#E7DEC9] shadow-xs shrink-0">
+                                                <IllustrationPlate
+                                                    name={
+                                                        currentQuestion.illustration_key ||
+                                                        activeUnit?.icon_key ||
+                                                        'book'
+                                                    }
+                                                    className="w-28 h-28 sm:w-32 sm:h-32"
+                                                />
+                                            </div>
+
+                                            <div className="text-center sm:text-left flex-1">
+                                                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                                                     {renderModeBadge()}
+
                                                     {isSpeechSupported() && checkedState && (
                                                         <button
                                                             type="button"
@@ -1409,153 +1525,34 @@ export default function GameArena({
                                                             }`}
                                                         >
                                                             <IconSpeaker className="w-3.5 h-3.5" />
-                                                            <span>Dengarkan</span>
+                                                            <span>Dengarkan Pelafalan</span>
                                                         </button>
                                                     )}
                                                 </div>
 
                                                 <h2
                                                     key={`q-title-${currentIndex}`}
-                                                    className="lp-pop font-display text-2xl sm:text-[28px] font-bold text-[#16263E] mt-4 leading-snug"
+                                                    className="lp-pop font-display text-2xl sm:text-3xl font-bold text-[#16263E] mt-2.5 leading-snug"
                                                 >
                                                     {currentQuestion.prompt_id}
                                                 </h2>
 
-                                                <p className="text-xs sm:text-sm text-[#43546D] mt-2 max-w-sm">
+                                                <p className="text-sm text-[#43546D] mt-1.5">
                                                     {currentQuestion.game_type === 'vocab'
                                                         ? 'Ketuk kartu kosakata yang tepat. Tekan ikon speaker di tiap kartu untuk mendengar pelafalannya!'
-                                                        : 'Susun kepingan magnet kata di halaman sebelah hingga menjadi kalimat Bahasa Inggris yang utuh!'}
+                                                        : 'Susun kepingan magnet kata di bawah hingga membentuk kalimat Bahasa Inggris yang utuh!'}
                                                 </p>
-
-                                                <div className="mt-6 p-2 rounded-3xl bg-white border-2 border-[#E7DEC9] shadow-sm">
-                                                    <IllustrationPlate
-                                                        name={
-                                                            currentQuestion.illustration_key ||
-                                                            activeUnit?.icon_key ||
-                                                            'book'
-                                                        }
-                                                        className="w-40 h-40 sm:w-44 sm:h-44"
-                                                    />
-                                                </div>
-                                            </div>
-
-                                            {/* Right Page: Stacked Choice Cards / Sentence Builder */}
-                                            <div className="lp-storybook-page-right p-6 sm:p-8 md:pl-10 flex flex-col justify-center">
-                                                {currentQuestion.game_type === 'vocab'
-                                                    ? renderVocabGrid(true)
-                                                    : renderSentenceStage()}
-                                                {renderFeedbackBanner()}
                                             </div>
                                         </div>
-                                    </div>
 
-                                    {/* Mascot Penguin anchored at bottom-left with speech bubble above head */}
-                                    <div className="mt-5 md:mt-0 md:absolute md:-left-4 md:-bottom-4 z-30 flex flex-row md:flex-col items-center md:items-start gap-3 md:gap-2">
-                                        <div className="order-2 md:order-1 relative bg-white border-2 border-[#E2D9C5] rounded-2xl px-4 py-2.5 shadow-md max-w-[210px] text-center">
-                                            <span
-                                                aria-hidden="true"
-                                                className="hidden md:block absolute left-11 -bottom-2 w-3.5 h-3.5 bg-white border-r-2 border-b-2 border-[#E2D9C5] rotate-45"
-                                            />
-                                            <span
-                                                aria-hidden="true"
-                                                className="md:hidden absolute -left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 bg-white border-l-2 border-b-2 border-[#E2D9C5] rotate-45"
-                                            />
-                                            <p className="text-xs font-extrabold text-[#16263E] relative leading-snug">
-                                                {checkedState
-                                                    ? mascotMessage
-                                                    : currentQuestion.game_type === 'vocab'
-                                                      ? 'Ketuk tombol speaker untuk mendengar pengucapan tiap kata ya!'
-                                                      : mascotMessage}
-                                            </p>
-                                        </div>
-                                        <div className="order-1 md:order-2 md:pl-1">
-                                            {renderPenguinVideos('w-24 sm:w-32 md:w-36')}
-                                        </div>
+                                        {currentQuestion.game_type === 'vocab'
+                                            ? renderVocabGrid()
+                                            : renderSentenceStage()}
+
+                                        {renderFeedbackBanner()}
                                     </div>
                                 </div>
-                            ) : (
-                                <>
-                                    {/* Expressive Penguin Companion Strip */}
-                                    <div className="flex items-center gap-3.5 mb-4 px-1">
-                                        {renderPenguinVideos('w-20 sm:w-24')}
-                                        <div className="relative bg-white/95 border-2 border-[#E2D9C5] rounded-2xl px-4 py-3 shadow-sm">
-                                            <span
-                                                aria-hidden="true"
-                                                className="absolute -left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 bg-white border-l-2 border-b-2 border-[#E2D9C5] rotate-45"
-                                            />
-                                            <p className="text-xs sm:text-sm font-extrabold text-[#16263E] relative">
-                                                {mascotMessage}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    {/* Lively Main Question Stage Card (Grades 2-6) */}
-                                    <div className="relative lp-sheet rounded-3xl overflow-hidden">
-                                        <ConfettiBurst
-                                            activeKey={checkedState?.isCorrect ? `ok-confetti-${currentIndex}` : ''}
-                                        />
-                                        <div
-                                            className="h-2 w-full"
-                                            style={{ backgroundColor: activeUnit?.theme_color || '#EE724D' }}
-                                        />
-
-                                        <div className="p-5 sm:p-8">
-                                            <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 pb-6 border-b border-[#EFE8D8]">
-                                                <div className="relative p-1.5 rounded-3xl bg-gradient-to-b from-[#FFFDF9] to-[#F7EFE0] border-2 border-[#E7DEC9] shadow-xs shrink-0">
-                                                    <IllustrationPlate
-                                                        name={
-                                                            currentQuestion.illustration_key ||
-                                                            activeUnit?.icon_key ||
-                                                            'book'
-                                                        }
-                                                        className="w-28 h-28 sm:w-32 sm:h-32"
-                                                    />
-                                                </div>
-
-                                                <div className="text-center sm:text-left flex-1">
-                                                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                                                        {renderModeBadge()}
-
-                                                        {isSpeechSupported() && checkedState && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() =>
-                                                                    triggerSpeakPrompt(currentQuestion.english_text)
-                                                                }
-                                                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EDF8FC] border border-[#BBE0EE] text-xs font-extrabold text-[#1E6091] cursor-pointer ${
-                                                                    speakingPulse ? 'lp-sound-ring' : ''
-                                                                }`}
-                                                            >
-                                                                <IconSpeaker className="w-3.5 h-3.5" />
-                                                                <span>Dengarkan Pelafalan</span>
-                                                            </button>
-                                                        )}
-                                                    </div>
-
-                                                    <h2
-                                                        key={`q-title-${currentIndex}`}
-                                                        className="lp-pop font-display text-2xl sm:text-3xl font-bold text-[#16263E] mt-2.5 leading-snug"
-                                                    >
-                                                        {currentQuestion.prompt_id}
-                                                    </h2>
-
-                                                    <p className="text-sm text-[#43546D] mt-1.5">
-                                                        {currentQuestion.game_type === 'vocab'
-                                                            ? 'Ketuk kartu kosakata yang tepat. Tekan ikon speaker di tiap kartu untuk mendengar pelafalannya!'
-                                                            : 'Susun kepingan magnet kata di bawah hingga membentuk kalimat Bahasa Inggris yang utuh!'}
-                                                    </p>
-                                                </div>
-                                            </div>
-
-                                            {currentQuestion.game_type === 'vocab'
-                                                ? renderVocabGrid(false)
-                                                : renderSentenceStage()}
-
-                                            {renderFeedbackBanner()}
-                                        </div>
-                                    </div>
-                                </>
-                            )}
+                            </div>
                         </div>
                     );
                 })()}
@@ -1577,20 +1574,74 @@ export default function GameArena({
                                     />
 
                                     <div className="text-center pb-6 border-b border-[#EFE8D8]">
-                                        <video
-                                            src={
-                                                accuracy >= 55
-                                                    ? '/video/penguin-encourage.webm?v=1'
-                                                    : '/video/penguin-idle.webm?v=1'
-                                            }
-                                            poster="/images/penguin-greet-poster.png?v=clean"
-                                            muted
-                                            autoPlay
-                                            loop
-                                            playsInline
-                                            aria-label="Maskot Penguin Merayakan"
-                                            className="w-28 sm:w-32 aspect-[3/4] object-contain mx-auto mb-2 pointer-events-none drop-shadow-[0_8px_16px_rgba(22,38,62,0.16)]"
-                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => triggerResultCelebration(accuracy, true)}
+                                            title="Ketuk Penguin untuk mendengarkan ucapan selamat"
+                                            className="cursor-pointer bg-transparent border-0 p-0 mx-auto block group"
+                                        >
+                                            <div
+                                                className={`relative w-32 sm:w-36 aspect-[3/4] mx-auto mb-2 pointer-events-none drop-shadow-[0_8px_16px_rgba(22,38,62,0.16)] transition-transform group-hover:scale-105 ${
+                                                    celebratePhase === 'cheer'
+                                                        ? 'lp-mascot-cheer'
+                                                        : celebratePhase === 'talk'
+                                                          ? 'lp-mascot-float'
+                                                          : ''
+                                                }`}
+                                            >
+                                                <video
+                                                    src="/video/penguin-idle.webm?v=1"
+                                                    poster="/images/penguin-greet-poster.png?v=clean"
+                                                    muted
+                                                    autoPlay
+                                                    loop
+                                                    playsInline
+                                                    aria-label="Maskot Penguin berkedip"
+                                                    className={`absolute inset-0 w-full h-full object-contain transform-gpu transition-opacity duration-200 ${
+                                                        celebratePhase === 'idle' ? 'opacity-100' : 'opacity-0'
+                                                    }`}
+                                                />
+                                                <video
+                                                    key={celebratePhase === 'talk' ? 'res-talk-on' : 'res-talk-off'}
+                                                    src="/video/penguin-greet.webm?v=1"
+                                                    muted
+                                                    autoPlay={celebratePhase === 'talk'}
+                                                    loop
+                                                    playsInline
+                                                    aria-label="Maskot Penguin mengucapkan selamat"
+                                                    className={`absolute inset-0 w-full h-full object-contain transform-gpu transition-opacity duration-200 ${
+                                                        celebratePhase === 'talk' ? 'opacity-100' : 'opacity-0'
+                                                    }`}
+                                                />
+                                                <video
+                                                    key={celebratePhase === 'cheer' ? 'res-cheer-on' : 'res-cheer-off'}
+                                                    src="/video/penguin-encourage.webm?v=1"
+                                                    muted
+                                                    autoPlay={celebratePhase === 'cheer'}
+                                                    loop
+                                                    playsInline
+                                                    aria-label="Maskot Penguin memberi jempol"
+                                                    className={`absolute inset-0 w-full h-full object-contain transform-gpu transition-opacity duration-200 ${
+                                                        celebratePhase === 'cheer' ? 'opacity-100' : 'opacity-0'
+                                                    }`}
+                                                />
+                                            </div>
+                                        </button>
+
+                                        {(accuracy >= 85 || isSpeechSupported()) && (
+                                            <div className="mb-3">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => triggerResultCelebration(accuracy, true)}
+                                                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#FEF8E6] border border-[#F0D99B] text-xs font-extrabold text-[#7A5411] hover:border-[#16263E] cursor-pointer transition ${
+                                                        celebratePhase !== 'idle' ? 'lp-sound-ring' : ''
+                                                    }`}
+                                                >
+                                                    <IconSpeaker className="w-3.5 h-3.5" />
+                                                    <span>“{getResultCelebrationSpeech(accuracy)}”</span>
+                                                </button>
+                                            </div>
+                                        )}
                                         <div className="inline-flex items-center gap-2.5 mb-2">
                                             {[1, 2, 3].map((n) => (
                                                 <span

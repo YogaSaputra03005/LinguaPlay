@@ -13,11 +13,12 @@ export default function ClassroomBackdrop({ variant = 'hero' }) {
             className="pointer-events-none select-none absolute inset-0 overflow-hidden z-0"
         >
             <img
-                src="/images/classroom-hero-bg.jpg"
+                src="/images/classroom-hero-bg.jpg?v=2"
                 alt=""
-                className="w-full h-full object-cover object-center"
+                className={`w-full h-full object-cover object-center ${
+                    soft ? 'contrast-110 saturate-125' : ''
+                }`}
             />
-            {soft && <div className="absolute inset-0 bg-[#FBF8F1]/62" />}
         </div>
     );
 }

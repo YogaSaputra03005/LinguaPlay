@@ -14,6 +14,7 @@ const PENGUIN_VOICE_CLIPS = {
     welcome: '/audio/penguin-welcome.mp3',
     invite: '/audio/penguin-invite.mp3',
     encourage: '/audio/penguin-encourage.mp3',
+    celebrate: '/audio/penguin-celebrate.mp3',
     bye: '/audio/penguin-bye.mp3',
 };
 
@@ -339,7 +340,14 @@ export function playPenguinVoice(clip = 'welcome', { force = false, onEnded = nu
         audio.volume = 0.95;
         activeVoiceAudio = audio;
 
-        const duckMs = clip === 'welcome' ? 6200 : clip === 'invite' ? 3000 : 2200;
+        const duckMs =
+            clip === 'celebrate'
+                ? 9500
+                : clip === 'welcome'
+                  ? 6200
+                  : clip === 'invite'
+                    ? 3000
+                    : 2200;
         duckMusicForSpeech(duckMs);
 
         const finish = () => {
